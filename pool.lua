@@ -23,7 +23,7 @@ local tableSpan = tableBottom - tableTop
 local tableWidth = math.min(W - 6, math.max(16, math.floor(tableSpan * 1.15)))
 local tableLeft = math.floor((W - tableWidth) / 2)
 local tableRight = tableLeft + tableWidth
--- Ball sprites use a 4x3 ASCII-safe rounded shape made from colored terminal cells.
+-- Ball sprites use filled 3x3 squares made from colored terminal cells.
 local BALL_R = 1
 local balls, mode, turn, aim, power, state, message
 local solidsLeft, stripesLeft, group, winner
@@ -100,7 +100,7 @@ end
 local function nearestPocket(b)
   for _, p in ipairs(pockets()) do
     local dx, dy = b.x - p[1], b.y - p[2]
-    local capture = 2 * BALL_R + 0.6
+    local capture = BALL_R + 0.6
     if dx * dx + dy * dy < capture * capture then return true end
   end
   return false
@@ -115,7 +115,7 @@ end
 
 -- Fixed-step 2D billiards: rolling drag, cushion rebound, ball impulses, and pockets.
 local function physics()
-  local dt, substeps, radius, edgeX, edgeY, restitution = 0.02, 6, 0.8 * BALL_R, 2 * BALL_R, BALL_R, 0.92
+  local dt, substeps, radius, edgeX, edgeY, restitution = 0.02, 6, 0.8 * BALL_R, BALL_R, BALL_R, 0.92
   local step = dt / substeps
   for _ = 1, substeps do
     for _, b in ipairs(balls) do
@@ -219,7 +219,8 @@ local function draw()
     writeAt(2,10,"Touch a button to start.",C.lightGray,C.black)
     return
   end
-  writeAt(2,2,(message or "") .. "  PWR " .. tostring(power),C.white,C.black)
+  writeAt(2,2,message or "",C.white,C.black)
+  writeAt(math.max(2,W-7),1,"PWR " .. tostring(power),C.yellow,C.black)
   if state == "over" then button(math.max(2,W-13),H-2,"MENU",false) end
   -- Rails and felt
   for y=tableTop,tableBottom do
@@ -267,14 +268,11 @@ local function draw()
   for _, b in ipairs(balls) do
     if b.live then
       local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
-      writeAt(x - 1, y - 1, " ", C.black, b.color)
-      writeAt(x,     y - 1, " ", C.black, b.color)
-      writeAt(x - 1, y + 1, " ", C.black, b.color)
-      writeAt(x,     y + 1, " ", C.black, b.color)
-      writeAt(x - 2, y, " ", C.black, b.color)
-      writeAt(x - 1, y, " ", C.black, b.color)
-      writeAt(x,     y, " ", C.black, b.color)
-      writeAt(x + 1, y, " ", C.black, b.color)
+      for oy = -1, 1 do
+        for ox = -1, 1 do
+          writeAt(x + ox, y + oy, " ", C.black, b.color)
+        end
+      end
     end
   end
   -- Draw labels last so nearby balls cannot cover two-digit numbers like 10 and 11.
