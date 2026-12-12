@@ -339,7 +339,19 @@ local function draw()
       local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
       for oy = -1, 1 do
         for ox = -1, 1 do
-          writeAt(x + ox, y + oy, " ", C.black, b.color)
+          if not (math.abs(ox) == 1 and math.abs(oy) == 1) then
+            local shade = b.color
+            if b.kind == "cue" and oy == -1 then
+              shade = C.lightGray
+            elseif b.kind == "stripe" and oy == 0 and ox ~= 0 then
+              shade = C.white
+            elseif (oy == 1 or (oy == 0 and ox == 1)) then
+              shade = b.color == C.black and C.black or C.gray
+            elseif oy == -1 then
+              shade = b.color == C.black and C.gray or C.lightGray
+            end
+            writeAt(x + ox, y + oy, " ", C.black, shade)
+          end
         end
       end
     end
