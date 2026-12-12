@@ -13,23 +13,14 @@ if not monitor then
   return
 end
 
-monitor.setTextScale(1.0)
+monitor.setTextScale(0.5)
 local oldTerm = term.redirect(monitor)
 local W, H = monitor.getSize()
 local C = colors
-if W < 24 or H < 18 then
-  term.setBackgroundColor(C.black); term.setTextColor(C.white); term.clear()
-  term.setCursorPos(1, 2)
-  term.write("Scale 1.0 needs a larger monitor.")
-  term.setCursorPos(1, 4)
-  term.write("Need at least 24x18 characters.")
-  term.redirect(oldTerm)
-  return
-end
 local bg = C.green
 local tableTop, tableBottom = 3, H - 1
 local tableSpan = tableBottom - tableTop
-local tableWidth = math.min(W - 6, math.max(16, math.floor(tableSpan * 1.15)))
+local tableWidth = math.min(W - 6, math.max(24, math.floor(tableSpan * 1.6)))
 local tableLeft = math.floor((W - tableWidth) / 2)
 local tableRight = tableLeft + tableWidth
 -- Ball sprites use filled 3x3 squares made from colored terminal cells.
@@ -65,7 +56,7 @@ local function setup()
   -- The cue ball is alone at the head spot; the triangle sits at the foot end.
   -- Place the cue ball at the head spot, safely outside the head pocket's capture radius.
   balls[#balls + 1] = {x = cx, y = tableTop + BALL_R + 0.5, vx = 0, vy = 0, kind = "cue", glyph = "0", color = C.white, live = true}
-  local rowGap, colGap = 2.0 * BALL_R, 2.4 * BALL_R
+  local rowGap, colGap = 2.0 * BALL_R, 4.6 * BALL_R
   local sx = cx
   -- Leave one clear character row between the back of the rack and the foot cushion.
   local sy = tableBottom - BALL_R - 1 - 4 * rowGap
@@ -93,7 +84,7 @@ end
 
 -- Cast a unit ray to the nearest ball or cushion in the 2D table field.
 local function raycast(x, y, dx, dy, ignoredBall)
-  local minX, maxX = tableLeft + BALL_R, tableRight - BALL_R
+  local minX, maxX = tableLeft + 2 * BALL_R, tableRight - 2 * BALL_R
   local minY, maxY = tableTop + BALL_R, tableBottom - BALL_R
   local best = {distance = math.huge, kind = "rail"}
   local function consider(distance, kind, axis, ball)
@@ -122,7 +113,7 @@ local function raycast(x, y, dx, dy, ignoredBall)
   if best.kind == "rail" then
     for _, p in ipairs(pockets()) do
       local px, py = best.x-p[1], best.y-p[2]
-      local capture = BALL_R + 0.6
+      local capture = 2 * BALL_R + 0.6
       if px*px + py*py < capture*capture then best.kind = "pocket"; break end
     end
   end
@@ -179,7 +170,7 @@ end
 local function nearestPocket(b)
   for _, p in ipairs(pockets()) do
     local dx, dy = b.x - p[1], b.y - p[2]
-    local capture = BALL_R + 0.6
+    local capture = 2 * BALL_R + 0.6
     if dx * dx + dy * dy < capture * capture then return true end
   end
   return false
@@ -194,7 +185,7 @@ end
 
 -- Fixed-step 2D billiards: rolling drag, cushion rebound, ball impulses, and pockets.
 local function physics()
-  local dt, substeps, radius, edgeX, edgeY, restitution = 0.02, 6, 0.8 * BALL_R, BALL_R, BALL_R, 0.92
+  local dt, substeps, radius, edgeX, edgeY, restitution = 0.02, 6, 0.8 * BALL_R, 2 * BALL_R, BALL_R, 0.92
   local step = dt / substeps
   for _ = 1, substeps do
     for _, b in ipairs(balls) do
@@ -346,22 +337,21 @@ local function draw()
   for _, b in ipairs(balls) do
     if b.live then
       local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
-      for oy = -1, 1 do
-        for ox = -1, 1 do
-          if not (math.abs(ox) == 1 and math.abs(oy) == 1) then
-            local shade = b.color
-            if b.kind == "cue" and oy == -1 then
-              shade = C.lightGray
-            elseif b.kind == "stripe" and oy == 0 and ox ~= 0 then
-              shade = C.white
-            elseif (oy == 1 or (oy == 0 and ox == 1)) then
-              shade = b.color == C.black and C.black or C.gray
-            elseif oy == -1 then
-              shade = b.color == C.black and C.gray or C.lightGray
-            end
-            writeAt(x + ox, y + oy, " ", C.black, shade)
-          end
+      -- 5x3 pixel-art sphere: rounded ends, lit upper-left, shaded lower-right.
+      for ox = -1, 1 do
+        local topShade = (ox == -1 or b.kind == "cue") and C.lightGray or b.color
+        local bottomShade = C.gray
+        writeAt(x + ox, y - 1, " ", C.black, topShade)
+        writeAt(x + ox, y + 1, " ", C.black, bottomShade)
+      end
+      for ox = -2, 2 do
+        local shade = b.color
+        if b.kind == "stripe" and math.abs(ox) == 1 then
+          shade = C.white
+        elseif math.abs(ox) == 2 or (b.kind == "cue" and ox == 1) then
+          shade = b.color == C.black and C.gray or C.gray
         end
+        writeAt(x + ox, y, " ", C.black, shade)
       end
     end
   end
