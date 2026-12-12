@@ -163,7 +163,7 @@ local function angleTo(dy, dx)
 end
 
 local function moving()
-  for _, b in ipairs(balls) do if b.live and (math.abs(b.vx) + math.abs(b.vy) > 0.025) then return true end end
+  for _, b in ipairs(balls) do if b.live and (math.abs(b.vx) + math.abs(b.vy) > 0.08) then return true end end
   return false
 end
 
@@ -234,9 +234,11 @@ local function physics()
     for _, b in ipairs(balls) do
       if b.live then
         local speed = math.sqrt(b.vx*b.vx + b.vy*b.vy)
-        local slowed = math.max(0, speed - 1.35*step)
+        -- Stronger rolling resistance shortens long slides, especially after full-power shots.
+        local drag = 5 + speed * 0.12
+        local slowed = math.max(0, speed - drag*step)
         if speed > 0 then b.vx, b.vy = b.vx*slowed/speed, b.vy*slowed/speed end
-        if slowed < 0.035 then b.vx, b.vy = 0, 0 end
+        if slowed < 0.10 then b.vx, b.vy = 0, 0 end
       end
     end
   end
