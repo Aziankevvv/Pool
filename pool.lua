@@ -178,7 +178,8 @@ end
 
 local function startShot(cue)
   shotPotted, shotScratch, shotPlayer = {}, false, turn
-  local speed = power * 7
+  -- Eight stages; stage 8 reaches four times the former maximum shot speed.
+  local speed = power * 17.5
   cue.vx, cue.vy = math.cos(aim) * speed, math.sin(aim) * speed
   state = "moving"
 end
@@ -235,7 +236,7 @@ local function physics()
       if b.live then
         local speed = math.sqrt(b.vx*b.vx + b.vy*b.vy)
         -- Stronger rolling resistance shortens long slides, especially after full-power shots.
-        local drag = 5 + speed * 0.12
+        local drag = 5 + speed * 0.25
         local slowed = math.max(0, speed - drag*step)
         if speed > 0 then b.vx, b.vy = b.vx*slowed/speed, b.vy*slowed/speed end
         if slowed < 0.10 then b.vx, b.vy = 0, 0 end
@@ -292,7 +293,7 @@ local function draw()
     return
   end
   writeAt(2,2,message or "",C.white,C.black)
-  local powerLabel = "POWER: " .. string.format("%.1f", power)
+  local powerLabel = "POWER: " .. tostring(power) .. "/8"
   writeAt(math.max(2,W-#powerLabel-1),1,powerLabel,C.yellow,C.black)
   if state == "over" then button(math.max(2,W-13),H-2,"MENU",false) end
   -- Rails and felt
@@ -368,7 +369,7 @@ local function draw()
   if y <= H then
     button(2,y,"<",false); button(6,y,">",false); button(10,y,"-",false)
     button(14,y,"+",false); button(18,y,"FIRE",state=="aim")
-    writeAt(2,y+1,"Aim "..math.floor(aim*180/math.pi+0.5).." deg   Power "..math.floor(power*10)/10,C.lightGray,C.black)
+    writeAt(2,y+1,"Aim "..math.floor(aim*180/math.pi+0.5).." deg   Power "..tostring(power).."/8",C.lightGray,C.black)
     if group[1] then writeAt(2,y+2,"P1: "..group[1].."s",C.white,C.black) end
     if group[2] then writeAt(13,y+2,"P2: "..group[2].."s",C.white,C.black) end
   end
@@ -413,8 +414,8 @@ while true do
       elseif y == controlsY then
         if x <= 5 then aim=aim-math.pi/12
         elseif x <= 9 then aim=aim+math.pi/12
-        elseif x <= 13 then power=math.max(1,power-0.5)
-        elseif x <= 17 then power=math.min(5,power+0.5)
+        elseif x <= 13 then power=math.max(1,power-1)
+        elseif x <= 17 then power=math.min(8,power+1)
         else
           local cue=balls[1]; startShot(cue); draw()
           while moving() do physics(); draw(); sleep(0.02) end
