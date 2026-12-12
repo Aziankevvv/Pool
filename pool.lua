@@ -18,7 +18,7 @@ local oldTerm = term.redirect(monitor)
 local W, H = monitor.getSize()
 local C = colors
 local bg = C.green
-local tableTop, tableBottom = 3, H - 2
+local tableTop, tableBottom = 3, H - 1
 local tableSpan = tableBottom - tableTop
 local tableWidth = math.min(W - 6, math.max(16, math.floor(tableSpan * 1.15)))
 local tableLeft = math.floor((W - tableWidth) / 2)
@@ -55,8 +55,8 @@ local function setup()
   cx, cy = math.floor((tableLeft + tableRight) / 2), math.floor((tableTop + tableBottom) / 2)
   -- The cue ball is alone at the head spot; the triangle sits at the foot end.
   -- Place the cue ball at the head spot, safely outside the head pocket's capture radius.
-  balls[#balls + 1] = {x = cx, y = tableTop + 1.5 * BALL_R + 1, vx = 0, vy = 0, kind = "cue", glyph = "0", color = C.white, live = true}
-  local rowGap, colGap = 1.6 * BALL_R, 1.6 * BALL_R
+  balls[#balls + 1] = {x = cx, y = tableTop + BALL_R + 0.5, vx = 0, vy = 0, kind = "cue", glyph = "0", color = C.white, live = true}
+  local rowGap, colGap = 2.0 * BALL_R, 2.4 * BALL_R
   local sx = cx
   -- Leave one clear character row between the back of the rack and the foot cushion.
   local sy = tableBottom - BALL_R - 1 - 4 * rowGap
@@ -193,7 +193,7 @@ local function finishShot()
   end
   if shotScratch then
     local cue = balls[1]
-    cue.live, cue.x, cue.y, cue.vx, cue.vy = true, cx, tableTop + 1.5 * BALL_R + 1, 0, 0
+    cue.live, cue.x, cue.y, cue.vx, cue.vy = true, cx, tableTop + BALL_R + 0.5, 0, 0
   end
   if eightPotted then
     local remaining = group[player] == "solid" and solidsLeft or (group[player] == "stripe" and stripesLeft or 1)
@@ -219,7 +219,7 @@ local function draw()
     writeAt(2,10,"Touch a button to start.",C.lightGray,C.black)
     return
   end
-  writeAt(2,2,message or "",C.white,C.black)
+  writeAt(2,2,(message or "") .. "  PWR " .. tostring(power),C.white,C.black)
   if state == "over" then button(math.max(2,W-13),H-2,"MENU",false) end
   -- Rails and felt
   for y=tableTop,tableBottom do
@@ -267,19 +267,26 @@ local function draw()
   for _, b in ipairs(balls) do
     if b.live then
       local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
-      local numberColor = b.color == C.black and C.white or C.black
       for oy = -BALL_R, BALL_R do
         for ox = -BALL_R, BALL_R do
-          if math.abs(ox) < BALL_R or math.abs(oy) < BALL_R then
-            local glyph = (ox == 0 and oy == 0) and b.glyph or " "
-            writeAt(x + ox, y + oy, glyph, numberColor, b.color)
+          if not (math.abs(ox) == BALL_R and math.abs(oy) == BALL_R) then
+            writeAt(x + ox, y + oy, " ", C.black, b.color)
           end
         end
       end
     end
   end
+  -- Draw labels last so nearby balls cannot cover two-digit numbers like 10 and 11.
+  for _, b in ipairs(balls) do
+    if b.live then
+      local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
+      local numberColor = (b.color == C.black or b.color == C.blue or b.color == C.red or b.color == C.purple or b.color == C.brown) and C.white or C.black
+      local labelX = #b.glyph > 1 and x - 1 or x
+      writeAt(labelX, y, b.glyph, numberColor, b.color)
+    end
+  end
   local y = tableBottom + 1
-  if y < H then
+  if y <= H then
     button(2,y,"< AIM",false); button(9,y,"AIM >",false); button(16,y,"- PWR",false)
     button(23,y,"+ PWR",false); button(math.max(2,W-10),y,"SHOOT",state=="aim")
     writeAt(2,y+1,"Aim "..math.floor(aim*180/math.pi+0.5).." deg   Power "..math.floor(power*10)/10,C.lightGray,C.black)
