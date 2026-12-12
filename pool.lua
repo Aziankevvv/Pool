@@ -23,7 +23,7 @@ local tableSpan = tableBottom - tableTop
 local tableWidth = math.min(W - 6, math.max(16, math.floor(tableSpan * 1.15)))
 local tableLeft = math.floor((W - tableWidth) / 2)
 local tableRight = tableLeft + tableWidth
--- A 3x3 terminal-cell disc is the smallest ball that can keep a readable number and rounded outline.
+-- Ball sprites use a 4x3 ASCII-safe rounded shape made from colored terminal cells.
 local BALL_R = 1
 local balls, mode, turn, aim, power, state, message
 local solidsLeft, stripesLeft, group, winner
@@ -100,7 +100,7 @@ end
 local function nearestPocket(b)
   for _, p in ipairs(pockets()) do
     local dx, dy = b.x - p[1], b.y - p[2]
-    local capture = BALL_R + 0.6
+    local capture = 2 * BALL_R + 0.6
     if dx * dx + dy * dy < capture * capture then return true end
   end
   return false
@@ -115,7 +115,7 @@ end
 
 -- Fixed-step 2D billiards: rolling drag, cushion rebound, ball impulses, and pockets.
 local function physics()
-  local dt, substeps, radius, edgeRadius, restitution = 0.02, 6, 0.8 * BALL_R, BALL_R, 0.92
+  local dt, substeps, radius, edgeX, edgeY, restitution = 0.02, 6, 0.8 * BALL_R, 2 * BALL_R, BALL_R, 0.92
   local step = dt / substeps
   for _ = 1, substeps do
     for _, b in ipairs(balls) do
@@ -125,8 +125,8 @@ local function physics()
           b.live, b.vx, b.vy = false, 0, 0
           if b.kind == "cue" then shotScratch = true else shotPotted[#shotPotted + 1] = b end
         else
-          local minX, maxX = tableLeft + edgeRadius, tableRight - edgeRadius
-          local minY, maxY = tableTop + edgeRadius, tableBottom - edgeRadius
+          local minX, maxX = tableLeft + edgeX, tableRight - edgeX
+          local minY, maxY = tableTop + edgeY, tableBottom - edgeY
           if b.x < minX then b.x, b.vx = minX, math.abs(b.vx) * 0.82 end
           if b.x > maxX then b.x, b.vx = maxX, -math.abs(b.vx) * 0.82 end
           if b.y < minY then b.y, b.vy = minY, math.abs(b.vy) * 0.82 end
@@ -267,13 +267,15 @@ local function draw()
   for _, b in ipairs(balls) do
     if b.live then
       local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
-      for oy = -BALL_R, BALL_R do
-        for ox = -BALL_R, BALL_R do
-          if not (math.abs(ox) == BALL_R and math.abs(oy) == BALL_R) then
-            writeAt(x + ox, y + oy, " ", C.black, b.color)
-          end
-        end
-      end
+      local outline = b.color == C.black and C.gray or C.black
+      writeAt(x - 1, y - 1, " ", C.black, b.color)
+      writeAt(x,     y - 1, " ", C.black, b.color)
+      writeAt(x - 1, y + 1, " ", C.black, b.color)
+      writeAt(x,     y + 1, " ", C.black, b.color)
+      writeAt(x - 2, y, "#", outline, b.color)
+      writeAt(x - 1, y, " ", C.black, b.color)
+      writeAt(x,     y, " ", C.black, b.color)
+      writeAt(x + 1, y, "#", outline, b.color)
     end
   end
   -- Draw labels last so nearby balls cannot cover two-digit numbers like 10 and 11.
