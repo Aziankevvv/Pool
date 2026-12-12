@@ -13,10 +13,19 @@ if not monitor then
   return
 end
 
-monitor.setTextScale(0.5)
+monitor.setTextScale(1.0)
 local oldTerm = term.redirect(monitor)
 local W, H = monitor.getSize()
 local C = colors
+if W < 24 or H < 18 then
+  term.setBackgroundColor(C.black); term.setTextColor(C.white); term.clear()
+  term.setCursorPos(1, 2)
+  term.write("Scale 1.0 needs a larger monitor.")
+  term.setCursorPos(1, 4)
+  term.write("Need at least 24x18 characters.")
+  term.redirect(oldTerm)
+  return
+end
 local bg = C.green
 local tableTop, tableBottom = 3, H - 1
 local tableSpan = tableBottom - tableTop
@@ -367,8 +376,8 @@ local function draw()
   end
   local y = tableBottom + 1
   if y <= H then
-    button(2,y,"< AIM",false); button(9,y,"AIM >",false); button(16,y,"- PWR",false)
-    button(23,y,"+ PWR",false); button(math.max(2,W-10),y,"SHOOT",state=="aim")
+    button(2,y,"<",false); button(6,y,">",false); button(10,y,"-",false)
+    button(14,y,"+",false); button(18,y,"FIRE",state=="aim")
     writeAt(2,y+1,"Aim "..math.floor(aim*180/math.pi+0.5).." deg   Power "..math.floor(power*10)/10,C.lightGray,C.black)
     if group[1] then writeAt(2,y+2,"P1: "..group[1].."s",C.white,C.black) end
     if group[2] then writeAt(13,y+2,"P2: "..group[2].."s",C.white,C.black) end
@@ -412,10 +421,10 @@ while true do
         message = "Aim set. Tap SHOOT when ready."
         draw()
       elseif y == controlsY then
-        if x <= 7 then aim=aim-math.pi/12
-        elseif x <= 14 then aim=aim+math.pi/12
-        elseif x <= 21 then power=math.max(1,power-0.5)
-        elseif x <= W-11 then power=math.min(5,power+0.5)
+        if x <= 5 then aim=aim-math.pi/12
+        elseif x <= 9 then aim=aim+math.pi/12
+        elseif x <= 13 then power=math.max(1,power-0.5)
+        elseif x <= 17 then power=math.min(5,power+0.5)
         else
           local cue=balls[1]; startShot(cue); draw()
           while moving() do physics(); draw(); sleep(0.02) end
