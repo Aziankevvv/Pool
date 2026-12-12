@@ -82,6 +82,76 @@ local function pockets()
           {tableRight,tableTop},{tableRight,my},{tableRight,tableBottom}}
 end
 
+-- Cast a unit ray to the nearest ball or cushion in the 2D table field.
+local function raycast(x, y, dx, dy, ignoredBall)
+  local minX, maxX = tableLeft + BALL_R, tableRight - BALL_R
+  local minY, maxY = tableTop + BALL_R, tableBottom - BALL_R
+  local best = {distance = math.huge, kind = "rail"}
+  local function consider(distance, kind, axis, ball)
+    if distance and distance > 0.01 and distance < best.distance then
+      best = {distance = distance, kind = kind, axis = axis, ball = ball}
+    end
+  end
+  if dx > 0 then consider((maxX-x)/dx, "rail", "x")
+  elseif dx < 0 then consider((minX-x)/dx, "rail", "x") end
+  if dy > 0 then consider((maxY-y)/dy, "rail", "y")
+  elseif dy < 0 then consider((minY-y)/dy, "rail", "y") end
+
+  local hitRadius = 1.6 * BALL_R
+  for _, b in ipairs(balls) do
+    if b.live and b.kind ~= "cue" and b ~= ignoredBall then
+      local mx, my = x-b.x, y-b.y
+      local projection = mx*dx + my*dy
+      local c = mx*mx + my*my - hitRadius*hitRadius
+      local disc = projection*projection - c
+      if disc >= 0 then
+        consider(-projection-math.sqrt(disc), "ball", nil, b)
+      end
+    end
+  end
+  best.x, best.y = x + dx*best.distance, y + dy*best.distance
+  if best.kind == "rail" then
+    for _, p in ipairs(pockets()) do
+      local px, py = best.x-p[1], best.y-p[2]
+      local capture = BALL_R + 0.6
+      if px*px + py*py < capture*capture then best.kind = "pocket"; break end
+    end
+  end
+  return best
+end
+
+local function paintRay(x, y, dx, dy, distance, glyph, color)
+  local count = math.max(1, math.floor(distance*3))
+  local lastX, lastY = -1, -1
+  for i = 1, count do
+    local t = distance*i/count
+    local px, py = math.floor(x+dx*t+0.5), math.floor(y+dy*t+0.5)
+    if px ~= lastX or py ~= lastY then
+      writeAt(px, py, glyph, color, bg)
+      lastX, lastY = px, py
+    end
+  end
+end
+
+local function traceRay(x, y, dx, dy, ignoredBall, color, glyph, maxBanks)
+  local firstHit
+  for bank = 0, maxBanks do
+    local hit = raycast(x, y, dx, dy, ignoredBall)
+    paintRay(x, y, dx, dy, hit.distance, glyph, color)
+    if hit.kind == "ball" then
+      writeAt(math.floor(hit.x+0.5), math.floor(hit.y+0.5), "+", C.yellow, bg)
+      firstHit = firstHit or hit
+      return firstHit
+    elseif hit.kind == "pocket" then
+      writeAt(math.floor(hit.x+0.5), math.floor(hit.y+0.5), "o", C.orange, bg)
+      return firstHit
+    end
+    x, y = hit.x + dx*0.03, hit.y + dy*0.03
+    if hit.axis == "x" then dx = -dx else dy = -dy end
+  end
+  return firstHit
+end
+
 local function angleTo(dy, dx)
   if math.atan2 then return math.atan2(dy, dx) end
   if dx > 0 then return math.atan(dy / dx) end
@@ -241,28 +311,24 @@ local function draw()
   end
   if state == "aim" and balls and balls[1] then
     local cue = balls[1]
-    local px, py = cue.x, cue.y
     local dx, dy = math.cos(aim), math.sin(aim)
-    local lastX, lastY = -1, -1
-    for step = 1, math.max(W, H) * 8 do
-      px, py = px + dx*0.25, py + dy*0.25
-      if px <= tableLeft+0.5 or px >= tableRight-0.5 then dx = -dx end
-      if py <= tableTop+0.5 or py >= tableBottom-0.5 then dy = -dy end
-      local x, y = math.floor(px+0.5), math.floor(py+0.5)
-      if x ~= lastX or y ~= lastY then
-        writeAt(x, y, ".", C.lightGray, bg)
-        lastX, lastY = x, y
-      end
-      local hit = false
-      for i = 2, #balls do
-        local b = balls[i]
-        if b.live then
-          local bx, by = px-b.x, py-b.y
-          local reach = BALL_R + 0.15
-          if bx*bx + by*by < reach*reach then hit = true; break end
+    local hit = traceRay(cue.x, cue.y, dx, dy, nil, C.lightGray, ".", 4)
+    if hit and hit.ball then
+      local ball = hit.ball
+      local nx, ny = ball.x-hit.x, ball.y-hit.y
+      local length = math.sqrt(nx*nx + ny*ny)
+      if length > 0 then
+        nx, ny = nx/length, ny/length
+        local approach = dx*nx + dy*ny
+        if approach > 0 then
+          traceRay(ball.x+nx*0.03, ball.y+ny*0.03, nx, ny, ball, C.orange, ":", 2)
+          local tx, ty = dx-approach*nx, dy-approach*ny
+          local tangent = math.sqrt(tx*tx + ty*ty)
+          if tangent > 0.08 then
+            traceRay(hit.x-nx*0.03, hit.y-ny*0.03, tx/tangent, ty/tangent, ball, C.cyan, ":", 2)
+          end
         end
       end
-      if hit then break end
     end
   end
   for _, b in ipairs(balls) do
