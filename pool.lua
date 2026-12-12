@@ -292,7 +292,8 @@ local function draw()
     return
   end
   writeAt(2,2,message or "",C.white,C.black)
-  writeAt(math.max(2,W-7),1,"PWR " .. tostring(power),C.yellow,C.black)
+  local powerLabel = "POWER: " .. string.format("%.1f", power)
+  writeAt(math.max(2,W-#powerLabel-1),1,powerLabel,C.yellow,C.black)
   if state == "over" then button(math.max(2,W-13),H-2,"MENU",false) end
   -- Rails and felt
   for y=tableTop,tableBottom do
