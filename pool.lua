@@ -267,15 +267,14 @@ local function draw()
   for _, b in ipairs(balls) do
     if b.live then
       local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
-      local outline = b.color == C.black and C.gray or C.black
       writeAt(x - 1, y - 1, " ", C.black, b.color)
       writeAt(x,     y - 1, " ", C.black, b.color)
       writeAt(x - 1, y + 1, " ", C.black, b.color)
       writeAt(x,     y + 1, " ", C.black, b.color)
-      writeAt(x - 2, y, "#", outline, b.color)
+      writeAt(x - 2, y, " ", C.black, b.color)
       writeAt(x - 1, y, " ", C.black, b.color)
       writeAt(x,     y, " ", C.black, b.color)
-      writeAt(x + 1, y, "#", outline, b.color)
+      writeAt(x + 1, y, " ", C.black, b.color)
     end
   end
   -- Draw labels last so nearby balls cannot cover two-digit numbers like 10 and 11.
