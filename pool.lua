@@ -110,7 +110,7 @@ local function setup()
   -- Leave one clear character row between the back of the rack and the foot cushion.
   local sy = tableBottom - BALL_R - 1 - 4 * rowGap
   eightSpotX, eightSpotY = sx, sy + 2 * rowGap
-  local palette = {C.yellow,C.red,C.orange,C.blue,C.magenta,C.cyan,C.lime,C.black,C.purple,C.pink,C.lightBlue,C.brown,C.white,C.gray,C.lightGray}
+  local palette = {C.yellow,C.red,C.orange,C.blue,C.magenta,C.cyan,C.lime,C.black,C.purple,C.pink,C.lightBlue,C.brown,C.orange,C.gray,C.lightGray}
   local rackNumbers = {1, 9, 2, 3, 8, 10, 11, 4, 12, 5, 6, 13, 7, 14, 15}
   for row = 1, 5 do
     for col = 1, row do
