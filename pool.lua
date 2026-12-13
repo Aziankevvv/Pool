@@ -1,11 +1,16 @@
 -- Touch Pool for ComputerCraft / CC:Tweaked
 -- Save as pool.lua and run: pool
 
-local monitor
+local monitor, soundSpeaker
+if peripheral.getType("left") == "speaker" then
+  soundSpeaker = peripheral.wrap("left")
+end
 for _, name in ipairs(peripheral.getNames()) do
-  if peripheral.getType(name) == "monitor" then
+  local kind = peripheral.getType(name)
+  if kind == "monitor" and not monitor then
     monitor = peripheral.wrap(name)
-    break
+  elseif kind == "speaker" and not soundSpeaker then
+    soundSpeaker = peripheral.wrap(name)
   end
 end
 if not monitor then
@@ -24,6 +29,12 @@ local menuButton2Y = menuButton1Y + 4
 local displayBuffer = window.create(monitor, 1, 1, W, H, false)
 local oldTerm = term.redirect(displayBuffer)
 local C = colors
+
+local function playGameSound(name, volume, pitch)
+  if not soundSpeaker then return end
+  pcall(function() soundSpeaker.playSound(name, volume, pitch) end)
+end
+
 local bg = C.green
 local tableTop, tableBottom = 3, H - 1
 local tableSpan = tableBottom - tableTop
@@ -266,6 +277,7 @@ local function physics()
       if b.live then
         b.x, b.y = b.x + b.vx * step, b.y + b.vy * step
         if nearestPocket(b) then
+          playGameSound("minecraft:block.note_block.basedrum", 0.8, 0.65)
           b.live, b.vx, b.vy = false, 0, 0
           if b.kind == "cue" then shotScratch = true else shotPotted[#shotPotted + 1] = b end
         else
@@ -302,6 +314,9 @@ local function physics()
               end
               local closing = (a.vx-b.vx)*nx + (a.vy-b.vy)*ny
               if closing > 0 then
+                playGameSound("minecraft:block.amethyst_block.hit",
+                  math.min(1, math.max(0.25, closing / 60)),
+                  math.min(1.5, 0.8 + closing / 100))
                 if not shotFirstHit then
                   if a.kind == "cue" and b.kind ~= "cue" then shotFirstHit = b
                   elseif b.kind == "cue" and a.kind ~= "cue" then shotFirstHit = a end
@@ -587,10 +602,8 @@ local function draw()
   end
   local y = tableBottom + 1
   if y <= H then
-    button(math.max(2,W-7),y,"RESET",false)
-    if state == "over" then
-      button(math.max(2,W-13),y,"MENU",false)
-    else
+    button(math.max(2,W-7),y,"MENU",false)
+    if state ~= "over" then
       button(2,y,"<",false); button(6,y,">",false); button(10,y,"-",false)
       button(14,y,"+",false); button(18,y,"FIRE",state=="aim")
       writeAt(2,y+1,"Aim "..math.floor(aim*180/math.pi+0.5).." deg   Power "..tostring(power).."/8",C.lightGray,C.black)
@@ -656,21 +669,18 @@ while true do
         draw()
       end -- menu buttons
     elseif state == "over" then
-      if y == H and x >= math.max(2,W-13) then
-        if x >= math.max(2,W-7) then
-          setup()
-          draw()
-        else
-          state = "menu"
-          menuFrame = 0
-          menuTimer = os.startTimer(0.25)
-          draw()
-        end
+      if y == H and x >= math.max(2,W-7) then
+        state = "menu"
+        menuFrame = 0
+        menuTimer = os.startTimer(0.25)
+        draw()
       end -- menu button
     elseif state == "aim" and not moving() then
       local controlsY = tableBottom + 1
       if y == controlsY and x >= math.max(2,W-7) then
-        setup()
+        state = "menu"
+        menuFrame = 0
+        menuTimer = os.startTimer(0.25)
         draw()
       elseif x > tableLeft and x < tableRight and y > tableTop and y < tableBottom then
         local cue = balls[1]
