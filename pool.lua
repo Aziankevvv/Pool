@@ -38,17 +38,26 @@ local soundMessage
 local soundButtonLabel = "TEST SOUND"
 local soundButtonX = math.max(1, math.floor((W - #soundButtonLabel - 2) / 2) + 1)
 
+local minecraftMinor = tonumber(tostring(_HOST or ""):match("Minecraft%s+1%.(%d+)"))
+
 local function playGameSound(name, volume, pitch, instrument, notePitch)
   if not soundSpeaker then return false end
-  -- Notes can overlap in one tick, which keeps rapid ball impacts audible.
+  -- Older Minecraft versions use different note-block names and have no amethyst.
+  if minecraftMinor and minecraftMinor < 13 and name == "minecraft:block.note_block.basedrum" then
+    name = "minecraft:block.note.basedrum"
+  end
+  if minecraftMinor and minecraftMinor < 17 and name == "minecraft:block.amethyst_block.hit" then
+    local ok, played = pcall(function() return soundSpeaker.playNote(instrument, volume, notePitch) end)
+    return ok and played == true
+  end
   local ok, played = pcall(function()
-    return soundSpeaker.playNote(instrument, volume, notePitch)
-  end)
-  if ok and played then return true end
-  local soundOk, soundPlayed = pcall(function()
     return soundSpeaker.playSound(name, volume, pitch)
   end)
-  return soundOk and soundPlayed == true
+  if ok and played then return true end
+  local noteOk, notePlayed = pcall(function()
+    return soundSpeaker.playNote(instrument, volume, notePitch)
+  end)
+  return noteOk and notePlayed == true
 end
 
 local bg = C.green
@@ -354,7 +363,7 @@ local function physics()
       if b.live then
         b.x, b.y = b.x + b.vx * step, b.y + b.vy * step
         if isInPocket(b.x, b.y) then
-          playGameSound("minecraft:block.wood.fall", 2, 0.65, "basedrum", 5)
+          playGameSound("minecraft:block.note_block.basedrum", 0.8, 0.65, "basedrum", 7)
           b.live, b.vx, b.vy = false, 0, 0
           if b.kind == "cue" then shotScratch = true else shotPotted[#shotPotted + 1] = b end
         else
@@ -362,22 +371,22 @@ local function physics()
           local minY, maxY = tableTop + edgeY, tableBottom - edgeY
           if b.x < minX then
             recordRailHit(b)
-            playGameSound("minecraft:block.wood.hit", math.min(2.4, 1.4 + math.abs(b.vx) / 80), 0.7, "basedrum", 8)
+            playGameSound("minecraft:block.wood.hit", 0.8, 0.55, "basedrum", 5)
             b.x, b.vx = minX, math.abs(b.vx) * 0.82
           end
           if b.x > maxX then
             recordRailHit(b)
-            playGameSound("minecraft:block.wood.hit", math.min(2.4, 1.4 + math.abs(b.vx) / 80), 0.7, "basedrum", 8)
+            playGameSound("minecraft:block.wood.hit", 0.8, 0.55, "basedrum", 5)
             b.x, b.vx = maxX, -math.abs(b.vx) * 0.82
           end
           if b.y < minY then
             recordRailHit(b)
-            playGameSound("minecraft:block.wood.hit", math.min(2.4, 1.4 + math.abs(b.vy) / 80), 0.7, "basedrum", 8)
+            playGameSound("minecraft:block.wood.hit", 0.8, 0.55, "basedrum", 5)
             b.y, b.vy = minY, math.abs(b.vy) * 0.82
           end
           if b.y > maxY then
             recordRailHit(b)
-            playGameSound("minecraft:block.wood.hit", math.min(2.4, 1.4 + math.abs(b.vy) / 80), 0.7, "basedrum", 8)
+            playGameSound("minecraft:block.wood.hit", 0.8, 0.55, "basedrum", 5)
             b.y, b.vy = maxY, -math.abs(b.vy) * 0.82
           end
         end
@@ -407,9 +416,13 @@ local function physics()
               end
               local closing = (a.vx-b.vx)*nx + (a.vy-b.vy)*ny
               if closing > 0 then
-                local volume = math.min(2.4, 1.4 + closing / 75)
-                local pitch = math.min(1.9, 1.25 + closing / 180)
-                playGameSound("minecraft:block.stone.hit", volume, pitch, "hat", 12)
+                local volume = math.min(1, math.max(0.25, closing / 60))
+                if a.kind == "cue" or b.kind == "cue" then
+                  playGameSound("minecraft:block.wood.hit", math.max(0.8, volume), 0.75, "basedrum", 13)
+                else
+                  playGameSound("minecraft:block.amethyst_block.hit", volume,
+                    math.min(1.5, 0.8 + closing / 100), "hat", 18)
+                end
                 if not shotFirstHit then
                   if a.kind == "cue" and b.kind ~= "cue" then shotFirstHit = b
                   elseif b.kind == "cue" and a.kind ~= "cue" then shotFirstHit = a end
