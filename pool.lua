@@ -169,9 +169,10 @@ local function setup()
 end
 
 local function pockets()
-  local my = math.floor((tableTop + tableBottom) / 2)
-  return {{tableLeft,tableTop},{tableLeft,my},{tableLeft,tableBottom},
-          {tableRight,tableTop},{tableRight,my},{tableRight,tableBottom}}
+  local topY = tableTop + 1
+  local middleY = math.floor((tableTop + tableBottom) / 2) + 1
+  return {{tableLeft,topY},{tableLeft,middleY},{tableLeft,tableBottom},
+          {tableRight,topY},{tableRight,middleY},{tableRight,tableBottom}}
 end
 
 local function isInPocket(x, y)
@@ -590,7 +591,11 @@ local function draw()
   for y=tableTop,tableBottom do
     for x=tableLeft,tableRight do
       local edge = x==tableLeft or x==tableRight or y==tableTop or y==tableBottom
-      term.setCursorPos(x,y); term.setBackgroundColor(edge and C.brown or bg); term.setTextColor(C.black); term.write(" ")
+      local fleck = not edge and (x - tableLeft + 5 * (y - tableTop)) % 23 == 0
+      term.setCursorPos(x,y)
+      term.setBackgroundColor(edge and C.brown or bg)
+      term.setTextColor(fleck and C.lime or C.black)
+      term.write(fleck and "." or " ")
     end
   end
   for _, p in ipairs(pockets()) do
