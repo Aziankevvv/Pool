@@ -26,6 +26,8 @@ local tableRight = tableLeft + tableWidth
 -- Ball sprites occupy a rounded 5x3 terminal-cell footprint.
 local BALL_R = 1
 local BALL_HALF_W, BALL_HALF_H = 2 * BALL_R, BALL_R
+-- Include half a terminal cell beyond the outermost painted cell centers.
+local BALL_HIT_X, BALL_HIT_Y = BALL_HALF_W + 0.5, BALL_HALF_H + 0.5
 local balls, mode, turn, aim, power, state, message
 local solidsLeft, stripesLeft, group, winner
 local shotPotted, shotScratch, shotPlayer = {}, false, 1
@@ -83,10 +85,15 @@ local function pockets()
           {tableRight,tableTop},{tableRight,my},{tableRight,tableBottom}}
 end
 
+local function pocketCaptureRadius()
+  -- A pocket captures the ball when its full visible footprint reaches the opening.
+  return math.sqrt(BALL_HIT_X*BALL_HIT_X + BALL_HIT_Y*BALL_HIT_Y) + 0.25
+end
+
 -- Cast a unit ray to the nearest ball or cushion in the 2D table field.
 local function raycast(x, y, dx, dy, ignoredBall)
-  local minX, maxX = tableLeft + BALL_HALF_W, tableRight - BALL_HALF_W
-  local minY, maxY = tableTop + BALL_HALF_H, tableBottom - BALL_HALF_H
+  local minX, maxX = tableLeft + BALL_HIT_X, tableRight - BALL_HIT_X
+  local minY, maxY = tableTop + BALL_HIT_Y, tableBottom - BALL_HIT_Y
   local best = {distance = math.huge, kind = "rail"}
   local function consider(distance, kind, axis, ball)
     if distance and distance > 0.01 and distance < best.distance then
@@ -99,7 +106,7 @@ local function raycast(x, y, dx, dy, ignoredBall)
   elseif dy < 0 then consider((minY-y)/dy, "rail", "y") end
 
   -- The ray hits the Minkowski-sum ellipse of both visible ball footprints.
-  local hitHalfW, hitHalfH = 2 * BALL_HALF_W, 2 * BALL_HALF_H
+  local hitHalfW, hitHalfH = 2 * BALL_HIT_X, 2 * BALL_HIT_Y
   for _, b in ipairs(balls) do
     if b.live and b.kind ~= "cue" and b ~= ignoredBall then
       local mx, my = (x-b.x)/hitHalfW, (y-b.y)/hitHalfH
@@ -120,7 +127,7 @@ local function raycast(x, y, dx, dy, ignoredBall)
   if best.kind == "rail" then
     for _, p in ipairs(pockets()) do
       local px, py = best.x-p[1], best.y-p[2]
-      local capture = 2 * BALL_R + 0.6
+      local capture = pocketCaptureRadius()
       if px*px + py*py < capture*capture then best.kind = "pocket"; break end
     end
   end
@@ -177,7 +184,7 @@ end
 local function nearestPocket(b)
   for _, p in ipairs(pockets()) do
     local dx, dy = b.x - p[1], b.y - p[2]
-    local capture = 2 * BALL_R + 0.6
+    local capture = pocketCaptureRadius()
     if dx * dx + dy * dy < capture * capture then return true end
   end
   return false
@@ -193,7 +200,7 @@ end
 
 -- Fixed-step 2D billiards: rolling drag, cushion rebound, ball impulses, and pockets.
 local function physics()
-  local dt, substeps, edgeX, edgeY, restitution = 0.02, 6, BALL_HALF_W, BALL_HALF_H, 0.92
+  local dt, substeps, edgeX, edgeY, restitution = 0.02, 6, BALL_HIT_X, BALL_HIT_Y, 0.92
   local step = dt / substeps
   for _ = 1, substeps do
     for _, b in ipairs(balls) do
@@ -220,7 +227,7 @@ local function physics()
           local b = balls[j]
           if b.live then
             local dx, dy = b.x-a.x, b.y-a.y
-            local pairW, pairH = 2 * BALL_HALF_W, 2 * BALL_HALF_H
+            local pairW, pairH = 2 * BALL_HIT_X, 2 * BALL_HIT_Y
             local scaledX, scaledY = dx/pairW, dy/pairH
             local scaledDistance = math.sqrt(scaledX*scaledX + scaledY*scaledY)
             if scaledDistance < 1 then
@@ -337,7 +344,7 @@ local function draw()
       local ball = hit.ball
       local nx, ny = ball.x-hit.x, ball.y-hit.y
       -- Match the predicted object-ball path to the elliptical hitbox normal.
-      nx, ny = nx/((2*BALL_HALF_W)^2), ny/((2*BALL_HALF_H)^2)
+      nx, ny = nx/((2*BALL_HIT_X)^2), ny/((2*BALL_HIT_Y)^2)
       local length = math.sqrt(nx*nx + ny*ny)
       if length > 0 then
         nx, ny = nx/length, ny/length
