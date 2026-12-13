@@ -353,7 +353,7 @@ local function draw()
         for _, p in ipairs(pockets()) do
           if math.abs(sx-p[1]) <= 1 and math.abs(sy-p[2]) <= 1 then inPocket = true; break end
         end
-        if onFelt and not inPocket then writeAt(sx, sy, " ", C.black, C.gray) end
+        if onFelt and not inPocket then writeAt(sx, sy, " ", C.lightGray, C.lightGray) end
       end
     end
   end
@@ -387,11 +387,11 @@ local function draw()
       -- Keep the full ball surface visible; striped balls retain their white shell.
       local shell = b.kind == "stripe" and C.white or b.color
       for ox = -BALL_HALF_W+1, BALL_HALF_W-1 do
-        writeAt(x + ox, y - 1, " ", C.black, shell)
-        writeAt(x + ox, y + 1, " ", C.black, shell)
+        writeAt(x + ox, y - 1, " ", shell, shell)
+        writeAt(x + ox, y + 1, " ", shell, shell)
       end
       for ox = -BALL_HALF_W, BALL_HALF_W do
-        writeAt(x + ox, y, " ", C.black, b.color)
+        writeAt(x + ox, y, " ", b.color, b.color)
       end
     end
   end
