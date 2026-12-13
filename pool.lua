@@ -340,24 +340,6 @@ local function draw()
       end
     end
   end
-  -- Small, soft shadow tucked directly beneath each ball; no outline cells.
-  for _, b in ipairs(balls) do
-    if b.live then
-      local x, y = math.floor(b.x + 0.5), math.floor(b.y + 0.5)
-      local shadowY = y + BALL_HALF_H + 1
-      for ox = -1, 1 do
-        local shadowX = x + ox
-        local onFelt = shadowX > tableLeft and shadowX < tableRight and shadowY > tableTop and shadowY < tableBottom
-        local inPocket = false
-        for _, p in ipairs(pockets()) do
-          if math.abs(shadowX - p[1]) <= 2 and math.abs(shadowY - p[2]) <= 2 then inPocket = true; break end
-        end
-        if onFelt and not inPocket then
-          writeAt(shadowX, shadowY, " ", C.lightGray, C.lightGray)
-        end
-      end
-    end
-  end
   if state == "aim" and balls and balls[1] then
     local cue = balls[1]
     local dx, dy = math.cos(aim), math.sin(aim)
@@ -394,6 +376,37 @@ local function draw()
       end
       for ox = -BALL_HALF_W, BALL_HALF_W do
         writeAt(x + ox, y, " ", C.black, b.color)
+      end
+    end
+  end
+  -- Draw shadows after the aim guide and skip cells covered by another ball.
+  for _, b in ipairs(balls) do
+    if b.live then
+      local x, y = math.floor(b.x + 0.5), math.floor(b.y + 0.5)
+      local shadowY = y + BALL_HALF_H + 1
+      for ox = -1, 1 do
+        local shadowX = x + ox
+        local onFelt = shadowX > tableLeft and shadowX < tableRight and shadowY > tableTop and shadowY < tableBottom
+        local inPocket, onBall = false, false
+        for _, p in ipairs(pockets()) do
+          if math.abs(shadowX - p[1]) <= 2 and math.abs(shadowY - p[2]) <= 2 then inPocket = true; break end
+        end
+        if not inPocket then
+          for _, other in ipairs(balls) do
+            if other.live then
+              local bx, by = math.floor(other.x + 0.5), math.floor(other.y + 0.5)
+              local dx, dy = shadowX - bx, shadowY - by
+              if (dy == 0 and math.abs(dx) <= BALL_HALF_W) or
+                 (math.abs(dy) == BALL_HALF_H and math.abs(dx) < BALL_HALF_W) then
+                onBall = true
+                break
+              end
+            end
+          end
+        end
+        if onFelt and not inPocket and not onBall then
+          writeAt(shadowX, shadowY, " ", C.gray, C.gray)
+        end
       end
     end
   end
