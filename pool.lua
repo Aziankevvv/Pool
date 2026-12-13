@@ -340,6 +340,24 @@ local function draw()
       end
     end
   end
+  -- Small, soft shadow tucked directly beneath each ball; no outline cells.
+  for _, b in ipairs(balls) do
+    if b.live then
+      local x, y = math.floor(b.x + 0.5), math.floor(b.y + 0.5)
+      local shadowY = y + BALL_HALF_H + 1
+      for ox = 0, 1 do
+        local shadowX = x + ox
+        local onFelt = shadowX > tableLeft and shadowX < tableRight and shadowY > tableTop and shadowY < tableBottom
+        local inPocket = false
+        for _, p in ipairs(pockets()) do
+          if math.abs(shadowX - p[1]) <= 1 and math.abs(shadowY - p[2]) <= 1 then inPocket = true; break end
+        end
+        if onFelt and not inPocket then
+          writeAt(shadowX, shadowY, " ", C.gray, C.gray)
+        end
+      end
+    end
+  end
   if state == "aim" and balls and balls[1] then
     local cue = balls[1]
     local dx, dy = math.cos(aim), math.sin(aim)
