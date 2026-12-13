@@ -340,23 +340,6 @@ local function draw()
       end
     end
   end
-  -- Cast a separate, visible shadow onto the felt behind each ball.
-  for _, b in ipairs(balls) do
-    if b.live then
-      local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
-      -- Keep a single shadow row directly below the ball so it looks grounded.
-      local sy = y + BALL_HALF_H + 1
-      for ox = -1, 1 do
-        local sx = x + ox
-        local onFelt = sx > tableLeft and sx < tableRight and sy > tableTop and sy < tableBottom
-        local inPocket = false
-        for _, p in ipairs(pockets()) do
-          if math.abs(sx-p[1]) <= 1 and math.abs(sy-p[2]) <= 1 then inPocket = true; break end
-        end
-        if onFelt and not inPocket then writeAt(sx, sy, " ", C.lightGray, C.lightGray) end
-      end
-    end
-  end
   if state == "aim" and balls and balls[1] then
     local cue = balls[1]
     local dx, dy = math.cos(aim), math.sin(aim)
@@ -384,15 +367,15 @@ local function draw()
   for _, b in ipairs(balls) do
     if b.live then
       local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
-      -- Fill every cell of the ball sprite directly with its surface color.
-      -- Only striped balls use white on the top and bottom rows.
+      -- Solids stay colored across the whole sphere; stripes get a white shell
+      -- and a colored equatorial band, like standard pool balls.
       local shell = b.kind == "stripe" and C.white or b.color
-      for row = -BALL_HALF_H, BALL_HALF_H do
-        local halfWidth = row == 0 and BALL_HALF_W or BALL_HALF_W - 1
-        local fill = row == 0 and b.color or shell
-        for ox = -halfWidth, halfWidth do
-          writeAt(x + ox, y + row, " ", fill, fill)
-        end
+      for ox = -BALL_HALF_W+1, BALL_HALF_W-1 do
+        writeAt(x + ox, y - 1, " ", C.black, shell)
+        writeAt(x + ox, y + 1, " ", C.black, shell)
+      end
+      for ox = -BALL_HALF_W, BALL_HALF_W do
+        writeAt(x + ox, y, " ", C.black, b.color)
       end
     end
   end
@@ -400,7 +383,7 @@ local function draw()
   for _, b in ipairs(balls) do
     if b.live then
       local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
-      local numberColor = (b.color == C.black or b.color == C.blue or b.color == C.red or b.color == C.purple or b.color == C.brown) and C.white or C.gray
+      local numberColor = (b.color == C.black or b.color == C.blue or b.color == C.red or b.color == C.purple or b.color == C.brown) and C.white or C.black
       local labelX = #b.glyph > 1 and x - 1 or x
       writeAt(labelX, y, b.glyph, numberColor, b.color)
     end
