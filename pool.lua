@@ -89,7 +89,7 @@ end
 
 local function pocketCaptureRadius()
   -- A pocket captures the ball when its full visible footprint reaches the opening.
-  return math.sqrt(BALL_HIT_X*BALL_HIT_X + BALL_HIT_Y*BALL_HIT_Y) + 0.25
+  return math.sqrt(BALL_HIT_X*BALL_HIT_X + BALL_HIT_Y*BALL_HIT_Y) + 1.25
 end
 
 -- Cast a unit ray to the nearest ball or cushion in the 2D table field.
@@ -331,8 +331,8 @@ local function draw()
     end
   end
   for _, p in ipairs(pockets()) do
-    for oy = -1, 1 do
-      for ox = -1, 1 do
+    for oy = -2, 2 do
+      for ox = -2, 2 do
         local x, y = p[1] + ox, p[2] + oy
         if x >= tableLeft and x <= tableRight and y >= tableTop and y <= tableBottom then
           writeAt(x, y, " ", C.black, C.black)
@@ -345,15 +345,15 @@ local function draw()
     if b.live then
       local x, y = math.floor(b.x + 0.5), math.floor(b.y + 0.5)
       local shadowY = y + BALL_HALF_H + 1
-      for ox = 0, 1 do
+      for ox = -1, 1 do
         local shadowX = x + ox
         local onFelt = shadowX > tableLeft and shadowX < tableRight and shadowY > tableTop and shadowY < tableBottom
         local inPocket = false
         for _, p in ipairs(pockets()) do
-          if math.abs(shadowX - p[1]) <= 1 and math.abs(shadowY - p[2]) <= 1 then inPocket = true; break end
+          if math.abs(shadowX - p[1]) <= 2 and math.abs(shadowY - p[2]) <= 2 then inPocket = true; break end
         end
         if onFelt and not inPocket then
-          writeAt(shadowX, shadowY, " ", C.gray, C.gray)
+          writeAt(shadowX, shadowY, " ", C.lightGray, C.lightGray)
         end
       end
     end
