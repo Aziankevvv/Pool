@@ -73,6 +73,25 @@ do
 end
 local POCKET_DRAW_RADIUS = 3
 local POCKET_CAPTURE_RADIUS = math.sqrt(BALL_HIT_X^2 + BALL_HIT_Y^2) + 1.5
+local pocketSprite = {}
+do
+  for row = -POCKET_DRAW_RADIUS, POCKET_DRAW_RADIUS do
+    pocketSprite[row] = {}
+    for col = -POCKET_DRAW_RADIUS, POCKET_DRAW_RADIUS do
+      local outerMask, innerMask = 0, 0
+      for pixelY = 0, 2 do
+        for pixelX = 0, 1 do
+          local x, y = 2 * col + pixelX - 0.5, 3 * row + pixelY - 1
+          local distance = x*x + y*y
+          local bit = 2^(2 * pixelY + pixelX)
+          if distance <= 6.3^2 then outerMask = outerMask + bit end
+          if distance <= 4.8^2 then innerMask = innerMask + bit end
+        end
+      end
+      pocketSprite[row][col] = {outerMask, innerMask}
+    end
+  end
+end
 local cueSpotY = tableTop + BALL_HIT_Y + 1
 local balls, mode, turn, aim, power, state, message
 local solidsLeft, stripesLeft, group, winner
@@ -88,6 +107,16 @@ local function writeAt(x, y, s, fg, back)
   if fg then term.setTextColor(fg) end
   if back then term.setBackgroundColor(back) end
   term.write(s)
+end
+
+local function writePixels(x, y, mask, color, background)
+  if mask == 63 then
+    writeAt(x, y, " ", C.black, color)
+  elseif mask >= 32 then
+    writeAt(x, y, string.char(191 - mask), background, color)
+  elseif mask > 0 then
+    writeAt(x, y, string.char(128 + mask), color, background)
+  end
 end
 
 local function button(x, y, label, active)
@@ -544,7 +573,7 @@ local function drawBall(ball)
       local mask = ballSprite[row][col]
       local cellX, cellY = x + col, y + row
       if mask == 63 then
-        writeAt(cellX, cellY, " ", C.black, fill)
+        writePixels(cellX, cellY, mask, fill, bg)
       elseif mask ~= 0 and cellX >= 1 and cellX <= W and cellY >= 1 and cellY <= H then
         local text, foreground, background = displayBuffer.getLine(cellY)
         local character = text:byte(cellX)
@@ -563,12 +592,7 @@ local function drawBall(ball)
         for color, count in pairs(counts) do
           if count > largest then backdrop, largest = color, count end
         end
-        -- CC:Tweaked glyphs use the background color for the bottom-right pixel.
-        if mask >= 32 then
-          writeAt(cellX, cellY, string.char(191 - mask), backdrop, fill)
-        else
-          writeAt(cellX, cellY, string.char(128 + mask), fill, backdrop)
-        end
+        writePixels(cellX, cellY, mask, fill, backdrop)
       end
     end
   end
@@ -591,7 +615,7 @@ local function draw()
   for y=tableTop,tableBottom do
     for x=tableLeft,tableRight do
       local edge = x==tableLeft or x==tableRight or y==tableTop or y==tableBottom
-      local fleck = not edge and (x - tableLeft + 5 * (y - tableTop)) % 23 == 0
+      local fleck = not edge and (x - tableLeft + 3 * (y - tableTop)) % 7 == 0
       term.setCursorPos(x,y)
       term.setBackgroundColor(edge and C.brown or bg)
       term.setTextColor(fleck and C.lime or C.black)
@@ -602,11 +626,22 @@ local function draw()
     for oy = -POCKET_DRAW_RADIUS, POCKET_DRAW_RADIUS do
       for ox = -POCKET_DRAW_RADIUS, POCKET_DRAW_RADIUS do
         local x, y = p[1] + ox, p[2] + oy
-        if ox*ox + oy*oy <= POCKET_DRAW_RADIUS^2 and
-           x >= tableLeft and x <= tableRight and y >= tableTop and y <= tableBottom then
-          writeAt(x, y, " ", C.black, C.black)
+        if x >= tableLeft and x <= tableRight and y >= tableTop and y <= tableBottom then
+          local outerMask, innerMask = pocketSprite[oy][ox][1], pocketSprite[oy][ox][2]
+          local edge = x == tableLeft or x == tableRight or y == tableTop or y == tableBottom
+          if innerMask > 0 then
+            writePixels(x, y, innerMask, C.black, C.gray)
+          else
+            writePixels(x, y, outerMask, C.gray, edge and C.brown or bg)
+          end
         end
       end
+    end
+    -- A small highlight on the lower inside edge gives the opening depth.
+    local highlightY = math.min(p[2] + 2, tableBottom - 1)
+    local highlightX = p[1] == tableLeft and p[1] + 1 or p[1] - 1
+    if highlightY <= tableBottom then
+      writeAt(highlightX, highlightY, string.char(131), C.gray, C.black)
     end
   end
   if state == "aim" and balls and balls[1] then
@@ -633,36 +668,27 @@ local function draw()
       end
     end
   end
-  for _, b in ipairs(balls) do
-    if b.live then drawBall(b) end
-  end
-  -- Draw shadows after the aim guide and skip cells covered by another ball.
+  -- Place the shadow behind the ball so it stays attached as the ball moves.
   for _, b in ipairs(balls) do
     if b.live then
       local x, y = math.floor(b.x + 0.5), math.floor(b.y + 0.5)
-      local shadowY = y + BALL_HALF_H + 1
-      for ox = -1, 1 do
-        local shadowX = x + ox
-        local onFelt = shadowX > tableLeft and shadowX < tableRight and shadowY > tableTop and shadowY < tableBottom
-        local inPocket = isPocketCell(shadowX, shadowY)
-        local onBall = false
-        if not inPocket then
-          for _, other in ipairs(balls) do
-            if other.live then
-              local bx, by = math.floor(other.x + 0.5), math.floor(other.y + 0.5)
-              local dx, dy = shadowX - bx, shadowY - by
-              if math.abs(dy) <= BALL_HALF_H and math.abs(dx) <= BALL_HALF_W and ballSprite[dy][dx] ~= 0 then
-                onBall = true
-                break
-              end
-            end
+      for row = 1, 2 do
+        local shadowY = y + row
+        for col = -1, 2 do
+          local shadowX = x + col
+          local onFelt = shadowX > tableLeft and shadowX < tableRight and shadowY > tableTop and shadowY < tableBottom
+          if onFelt and not isPocketCell(shadowX, shadowY) then
+            local mask = row == 1 and 48 or 3
+            if col == -1 then mask = row == 1 and 32 or 2 end
+            if col == 2 then mask = row == 1 and 16 or 1 end
+            writePixels(shadowX, shadowY, mask, C.gray, bg)
           end
-        end
-        if onFelt and not inPocket and not onBall then
-          writeAt(shadowX, shadowY, " ", C.gray, C.gray)
         end
       end
     end
+  end
+  for _, b in ipairs(balls) do
+    if b.live then drawBall(b) end
   end
   -- Draw labels last so nearby balls cannot cover two-digit numbers like 10 and 11.
   for _, b in ipairs(balls) do
