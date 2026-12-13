@@ -366,24 +366,12 @@ local function draw()
       -- Solids stay colored across the whole sphere; stripes get a white shell
       -- and a colored equatorial band, like standard pool balls.
       for ox = -BALL_HALF_W+1, BALL_HALF_W-1 do
-        local topShade
-        local bottomShade
-        if b.kind == "stripe" then
-          topShade = ox == -1 and C.white or C.lightGray
-          bottomShade = C.lightGray
-        else
-          topShade = (ox == -1 or b.kind == "cue") and C.lightGray or b.color
-          bottomShade = C.gray
-        end
-        writeAt(x + ox, y - 1, " ", C.black, topShade)
-        writeAt(x + ox, y + 1, " ", C.black, bottomShade)
+        local shell = b.kind == "stripe" and C.white or b.color
+        writeAt(x + ox, y - 1, " ", C.black, shell)
+        writeAt(x + ox, y + 1, " ", C.black, shell)
       end
       for ox = -BALL_HALF_W, BALL_HALF_W do
-        local shade = b.color
-        if math.abs(ox) == 2 or (b.kind == "cue" and ox == 1) then
-          shade = C.gray
-        end
-        writeAt(x + ox, y, " ", C.black, shade)
+        writeAt(x + ox, y, " ", C.black, b.color)
       end
     end
   end
