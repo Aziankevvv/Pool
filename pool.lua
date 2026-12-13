@@ -587,6 +587,7 @@ local function draw()
   end
   local y = tableBottom + 1
   if y <= H then
+    button(math.max(2,W-7),y,"RESET",false)
     if state == "over" then
       button(math.max(2,W-13),y,"MENU",false)
     else
@@ -656,14 +657,22 @@ while true do
       end -- menu buttons
     elseif state == "over" then
       if y == H and x >= math.max(2,W-13) then
-        state = "menu"
-        menuFrame = 0
-        menuTimer = os.startTimer(0.25)
-        draw()
+        if x >= math.max(2,W-7) then
+          setup()
+          draw()
+        else
+          state = "menu"
+          menuFrame = 0
+          menuTimer = os.startTimer(0.25)
+          draw()
+        end
       end -- menu button
     elseif state == "aim" and not moving() then
       local controlsY = tableBottom + 1
-      if x > tableLeft and x < tableRight and y > tableTop and y < tableBottom then
+      if y == controlsY and x >= math.max(2,W-7) then
+        setup()
+        draw()
+      elseif x > tableLeft and x < tableRight and y > tableTop and y < tableBottom then
         local cue = balls[1]
         aim = angleTo(y - cue.y, x - cue.x)
         message = "Aim set. Tap SHOOT when ready."
