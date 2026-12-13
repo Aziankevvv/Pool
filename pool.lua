@@ -30,9 +30,16 @@ local displayBuffer = window.create(monitor, 1, 1, W, H, false)
 local oldTerm = term.redirect(displayBuffer)
 local C = colors
 
-local function playGameSound(name, volume, pitch)
+local function playGameSound(name, volume, pitch, fallbackInstrument, fallbackPitch)
   if not soundSpeaker then return end
-  pcall(function() soundSpeaker.playSound(name, volume, pitch) end)
+  local ok, played = pcall(function()
+    return soundSpeaker.playSound(name, volume, pitch)
+  end)
+  if not ok or not played then
+    pcall(function()
+      soundSpeaker.playNote(fallbackInstrument, volume, fallbackPitch)
+    end)
+  end
 end
 
 local bg = C.green
@@ -277,7 +284,7 @@ local function physics()
       if b.live then
         b.x, b.y = b.x + b.vx * step, b.y + b.vy * step
         if nearestPocket(b) then
-          playGameSound("minecraft:block.note_block.basedrum", 0.8, 0.65)
+          playGameSound("minecraft:block.note_block.basedrum", 0.8, 0.65, "basedrum", 7)
           b.live, b.vx, b.vy = false, 0, 0
           if b.kind == "cue" then shotScratch = true else shotPotted[#shotPotted + 1] = b end
         else
@@ -316,7 +323,7 @@ local function physics()
               if closing > 0 then
                 playGameSound("minecraft:block.amethyst_block.hit",
                   math.min(1, math.max(0.25, closing / 60)),
-                  math.min(1.5, 0.8 + closing / 100))
+                  math.min(1.5, 0.8 + closing / 100), "hat", 18)
                 if not shotFirstHit then
                   if a.kind == "cue" and b.kind ~= "cue" then shotFirstHit = b
                   elseif b.kind == "cue" and a.kind ~= "cue" then shotFirstHit = a end
