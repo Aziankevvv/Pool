@@ -1,7 +1,7 @@
 -- Touch Pool for ComputerCraft / CC:Tweaked
 -- Save as pool.lua and run: pool
 
-local monitor, soundSpeaker
+local monitor, soundSpeaker, speakerName
 for _, name in ipairs(peripheral.getNames()) do
   local kind = peripheral.getType(name)
   if kind == "monitor" and not monitor then
@@ -27,24 +27,27 @@ local oldTerm = term.redirect(displayBuffer)
 local C = colors
 
 local function findSpeaker()
-  if peripheral.getType("left") == "speaker" then return peripheral.wrap("left") end
+  if peripheral.getType("left") == "speaker" then return peripheral.wrap("left"), "left" end
   for _, name in ipairs(peripheral.getNames()) do
-    if peripheral.getType(name) == "speaker" then return peripheral.wrap(name) end
+    if peripheral.getType(name) == "speaker" then return peripheral.wrap(name), name end
   end
 end
 
-soundSpeaker = findSpeaker()
+soundSpeaker, speakerName = findSpeaker()
+local soundMessage
+local soundButtonLabel = "TEST SOUND"
+local soundButtonX = math.max(1, math.floor((W - #soundButtonLabel - 2) / 2) + 1)
 
 local function playGameSound(name, volume, pitch, fallbackInstrument, fallbackPitch)
-  if not soundSpeaker then return end
+  if not soundSpeaker then return false end
   local ok, played = pcall(function()
     return soundSpeaker.playSound(name, volume, pitch)
   end)
-  if not ok or not played then
-    pcall(function()
-      soundSpeaker.playNote(fallbackInstrument, volume, fallbackPitch)
-    end)
-  end
+  if ok and played then return true end
+  local noteOk, notePlayed = pcall(function()
+    return soundSpeaker.playNote(fallbackInstrument, volume, fallbackPitch)
+  end)
+  return noteOk and notePlayed == true
 end
 
 local bg = C.green
@@ -156,8 +159,10 @@ local function drawMenu()
   local title = "TOUCH POOL"
   writeAt(math.max(1, math.floor((W - #title) / 2) + 1), 2, title,
     menuFrame % 2 == 0 and C.cyan or C.lightBlue, C.black)
-  local subtitle = "AIM  -  SHOOT  -  WIN"
-  writeAt(math.max(1, math.floor((W - #subtitle) / 2) + 1), 4, subtitle, C.white, C.black)
+  button(soundButtonX, 4, soundButtonLabel, soundSpeaker ~= nil)
+  local soundText = soundMessage or (speakerName and ("Speaker: " .. speakerName) or "No speaker connected")
+  soundText = string.sub(soundText, 1, W)
+  writeAt(math.max(1, math.floor((W - #soundText) / 2) + 1), 5, soundText, C.lightGray, C.black)
   drawMenuButton(menuButton1Y, "VS COMPUTER", C.cyan)
   drawMenuButton(menuButton2Y, "2 PLAYERS", C.lime)
   drawMenuButton(menuButton3Y, "COMPUTER VS COMPUTER", C.orange)
@@ -831,10 +836,24 @@ while true do
     end
     menuTimer = os.startTimer(0.25)
   elseif ev == "peripheral" or ev == "peripheral_detach" then
-    soundSpeaker = findSpeaker()
+    soundSpeaker, speakerName = findSpeaker()
+    soundMessage = nil
+    if state == "menu" then draw() end
   elseif ev == "monitor_touch" then
     if state == "menu" then
-      if x >= menuButtonX and x < menuButtonX + menuButtonW and
+      if y == 4 and x >= soundButtonX and x < soundButtonX + #soundButtonLabel + 2 then
+        if not soundSpeaker then
+          soundMessage = "No speaker connected"
+        else
+          local ok, played = pcall(function() return soundSpeaker.playNote("bell", 2, 18) end)
+          if ok and played then
+            soundMessage = "Sound sent to " .. speakerName
+          else
+            soundMessage = "Speaker busy or unavailable"
+          end
+        end
+        draw()
+      elseif x >= menuButtonX and x < menuButtonX + menuButtonW and
          y >= menuButton1Y and y <= menuButton1Y + 2 then
         mode = "cpu"
         setup()
