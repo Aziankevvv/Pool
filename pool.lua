@@ -340,19 +340,16 @@ local function draw()
   for _, b in ipairs(balls) do
     if b.live then
       local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
-      -- Two stepped rows make the drop shadow easy to distinguish on the felt.
-      for row = 1, 2 do
-        local sy = y + row + 1
-        local firstX, lastX = row == 1 and 0 or 1, row == 1 and 3 or 2
-        for ox = firstX, lastX do
-          local sx = x + ox
-          local onFelt = sx > tableLeft and sx < tableRight and sy > tableTop and sy < tableBottom
-          local inPocket = false
-          for _, p in ipairs(pockets()) do
-            if math.abs(sx-p[1]) <= 1 and math.abs(sy-p[2]) <= 1 then inPocket = true; break end
-          end
-          if onFelt and not inPocket then writeAt(sx, sy, " ", C.black, C.gray) end
+      -- Keep a single shadow row directly below the ball so it looks grounded.
+      local sy = y + BALL_HALF_H + 1
+      for ox = -1, 1 do
+        local sx = x + ox
+        local onFelt = sx > tableLeft and sx < tableRight and sy > tableTop and sy < tableBottom
+        local inPocket = false
+        for _, p in ipairs(pockets()) do
+          if math.abs(sx-p[1]) <= 1 and math.abs(sy-p[2]) <= 1 then inPocket = true; break end
         end
+        if onFelt and not inPocket then writeAt(sx, sy, " ", C.black, C.gray) end
       end
     end
   end
