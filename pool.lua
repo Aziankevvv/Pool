@@ -290,10 +290,26 @@ local function physics()
         else
           local minX, maxX = tableLeft + edgeX, tableRight - edgeX
           local minY, maxY = tableTop + edgeY, tableBottom - edgeY
-          if b.x < minX then recordRailHit(b); b.x, b.vx = minX, math.abs(b.vx) * 0.82 end
-          if b.x > maxX then recordRailHit(b); b.x, b.vx = maxX, -math.abs(b.vx) * 0.82 end
-          if b.y < minY then recordRailHit(b); b.y, b.vy = minY, math.abs(b.vy) * 0.82 end
-          if b.y > maxY then recordRailHit(b); b.y, b.vy = maxY, -math.abs(b.vy) * 0.82 end
+          if b.x < minX then
+            recordRailHit(b)
+            playGameSound("minecraft:block.wood.hit", 0.8, 0.55, "basedrum", 5)
+            b.x, b.vx = minX, math.abs(b.vx) * 0.82
+          end
+          if b.x > maxX then
+            recordRailHit(b)
+            playGameSound("minecraft:block.wood.hit", 0.8, 0.55, "basedrum", 5)
+            b.x, b.vx = maxX, -math.abs(b.vx) * 0.82
+          end
+          if b.y < minY then
+            recordRailHit(b)
+            playGameSound("minecraft:block.wood.hit", 0.8, 0.55, "basedrum", 5)
+            b.y, b.vy = minY, math.abs(b.vy) * 0.82
+          end
+          if b.y > maxY then
+            recordRailHit(b)
+            playGameSound("minecraft:block.wood.hit", 0.8, 0.55, "basedrum", 5)
+            b.y, b.vy = maxY, -math.abs(b.vy) * 0.82
+          end
         end
       end
     end
@@ -321,9 +337,13 @@ local function physics()
               end
               local closing = (a.vx-b.vx)*nx + (a.vy-b.vy)*ny
               if closing > 0 then
-                playGameSound("minecraft:block.amethyst_block.hit",
-                  math.min(1, math.max(0.25, closing / 60)),
-                  math.min(1.5, 0.8 + closing / 100), "hat", 18)
+                local volume = math.min(1, math.max(0.25, closing / 60))
+                if a.kind == "cue" or b.kind == "cue" then
+                  playGameSound("minecraft:block.wood.hit", math.max(0.8, volume), 0.75, "basedrum", 13)
+                else
+                  playGameSound("minecraft:block.amethyst_block.hit", volume,
+                    math.min(1.5, 0.8 + closing / 100), "hat", 18)
+                end
                 if not shotFirstHit then
                   if a.kind == "cue" and b.kind ~= "cue" then shotFirstHit = b
                   elseif b.kind == "cue" and a.kind ~= "cue" then shotFirstHit = a end
