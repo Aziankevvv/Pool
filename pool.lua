@@ -15,6 +15,11 @@ end
 
 monitor.setTextScale(0.5)
 local W, H = monitor.getSize()
+local menuFrame = 0
+local menuButtonW = math.max(1, math.min(28, W - 4))
+local menuButtonX = math.max(1, math.floor((W - menuButtonW) / 2) + 1)
+local menuButton1Y = math.max(6, math.floor(H / 2) - 3)
+local menuButton2Y = menuButton1Y + 4
 -- Render each frame off-screen, then reveal it once it is complete.
 local displayBuffer = window.create(monitor, 1, 1, W, H, false)
 local oldTerm = term.redirect(displayBuffer)
@@ -46,6 +51,42 @@ end
 local function button(x, y, label, active)
   local s = "[" .. label .. "]"
   writeAt(x, y, s, active and C.black or C.white, active and C.yellow or C.gray)
+end
+
+local function drawMenuButton(y, label, fillColor)
+  local edge = menuFrame % 2 == 0 and "=" or "-"
+  local text = "  " .. label .. "  "
+  if #text > menuButtonW then text = string.sub(text, 1, menuButtonW) end
+  local padding = menuButtonW - #text
+  local leftPadding = math.floor(padding / 2)
+  local center = string.rep(" ", leftPadding) .. text .. string.rep(" ", padding - leftPadding)
+  writeAt(menuButtonX, y, string.rep(edge, menuButtonW), C.cyan, C.black)
+  writeAt(menuButtonX, y + 1, center, C.black, fillColor)
+  writeAt(menuButtonX, y + 2, string.rep(edge, menuButtonW), C.cyan, C.black)
+end
+
+local function drawMenu()
+  local starColors = {C.blue, C.cyan, C.purple, C.lightBlue}
+  local starCount = math.max(12, math.floor(W * H / 35))
+  for i = 1, starCount do
+    local speed = i % 3 + 1
+    local x = 2 + ((i * 11 + menuFrame * speed) % math.max(W - 2, 1))
+    local y = 2 + ((i * 7 + math.floor(menuFrame * (i % 2 + 1) / 2)) % math.max(H - 3, 1))
+    local glyph = (i + menuFrame) % 9 == 0 and "*" or "."
+    writeAt(x, y, glyph, starColors[(i + menuFrame) % #starColors + 1], C.black)
+  end
+
+  local title = "TOUCH POOL"
+  writeAt(math.max(1, math.floor((W - #title) / 2) + 1), 2, title,
+    menuFrame % 2 == 0 and C.cyan or C.lightBlue, C.black)
+  local subtitle = "AIM  -  SHOOT  -  WIN"
+  writeAt(math.max(1, math.floor((W - #subtitle) / 2) + 1), 4, subtitle, C.white, C.black)
+  drawMenuButton(menuButton1Y, "VS COMPUTER", C.cyan)
+  drawMenuButton(menuButton2Y, "2 PLAYERS", C.lime)
+  if H > menuButton2Y + 3 then
+    local footer = "TOUCH A MODE TO PLAY"
+    writeAt(math.max(1, math.floor((W - #footer) / 2) + 1), H - 1, footer, C.lightGray, C.black)
+  end
 end
 
 local function ballCount(kind)
@@ -311,14 +352,12 @@ end
 local function draw()
   displayBuffer.setVisible(false)
   term.setBackgroundColor(C.black); term.setTextColor(C.white); term.clear()
-  writeAt(2,1,"TOUCH POOL",C.white,C.black)
   if state == "menu" then
-    writeAt(2,3,"Choose a game mode:",C.white,C.black)
-    button(3,5,"VS COMPUTER",false); button(3,7,"2 PLAYERS",false)
-    writeAt(2,10,"Touch a button to start.",C.lightGray,C.black)
+    drawMenu()
     displayBuffer.setVisible(true)
     return
   end
+  writeAt(2,1,"TOUCH POOL",C.white,C.black)
   writeAt(2,2,message or "",C.white,C.black)
   local powerLabel = "POWER: " .. tostring(power) .. "/8"
   writeAt(math.max(2,W-#powerLabel-1),1,powerLabel,C.yellow,C.black)
@@ -451,16 +490,25 @@ end
 
 mode, state, turn, aim, power, message = "", "menu", 1, math.pi / 2, 5, ""
 draw()
+local menuTimer = os.startTimer(0.25)
 
 while true do
   local ev, side, x, y = os.pullEvent()
-  if ev == "monitor_touch" then
+  if ev == "timer" and side == menuTimer then
     if state == "menu" then
-      if y == 5 then
+      menuFrame = menuFrame + 1
+      draw()
+    end
+    menuTimer = os.startTimer(0.25)
+  elseif ev == "monitor_touch" then
+    if state == "menu" then
+      if x >= menuButtonX and x < menuButtonX + menuButtonW and
+         y >= menuButton1Y and y <= menuButton1Y + 2 then
         mode = "cpu"
         setup()
         draw()
-      elseif y == 7 then
+      elseif x >= menuButtonX and x < menuButtonX + menuButtonW and
+             y >= menuButton2Y and y <= menuButton2Y + 2 then
         mode = "two"
         setup()
         draw()
@@ -468,6 +516,8 @@ while true do
     elseif state == "over" then
       if y >= H-2 then
         state = "menu"
+        menuFrame = 0
+        menuTimer = os.startTimer(0.25)
         draw()
       end -- menu button
     elseif state == "aim" and not moving() then
