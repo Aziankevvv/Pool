@@ -23,8 +23,9 @@ local W, H = monitor.getSize()
 local menuFrame = 0
 local menuButtonW = math.max(1, math.min(28, W - 4))
 local menuButtonX = math.max(1, math.floor((W - menuButtonW) / 2) + 1)
-local menuButton1Y = math.max(6, math.floor(H / 2) - 3)
+local menuButton1Y = math.max(6, math.floor(H / 2) - 5)
 local menuButton2Y = menuButton1Y + 4
+local menuButton3Y = menuButton2Y + 4
 -- Render each frame off-screen, then reveal it once it is complete.
 local displayBuffer = window.create(monitor, 1, 1, W, H, false)
 local oldTerm = term.redirect(displayBuffer)
@@ -95,6 +96,7 @@ end
 local cueSpotY = tableTop + BALL_HIT_Y + 1
 local balls, mode, turn, aim, power, state, message
 local solidsLeft, stripesLeft, group, winner
+local cpuDryShots = 0
 local shotPotted, shotScratch, shotPlayer = {}, false, 1
 local shotFirstHit, breakOpen, shotIsBreak, shotOwnRemainingAtStart = nil, true, false, nil
 local shotRailAfterHit, shotRailHits = false, {}
@@ -154,7 +156,8 @@ local function drawMenu()
   writeAt(math.max(1, math.floor((W - #subtitle) / 2) + 1), 4, subtitle, C.white, C.black)
   drawMenuButton(menuButton1Y, "VS COMPUTER", C.cyan)
   drawMenuButton(menuButton2Y, "2 PLAYERS", C.lime)
-  if H > menuButton2Y + 3 then
+  drawMenuButton(menuButton3Y, "COMPUTER VS COMPUTER", C.orange)
+  if H > menuButton3Y + 3 then
     local footer = "TOUCH A MODE TO PLAY"
     writeAt(math.max(1, math.floor((W - #footer) / 2) + 1), H - 1, footer, C.lightGray, C.black)
   end
@@ -193,8 +196,15 @@ local function setup()
   shotPotted, shotScratch, shotPlayer = {}, false, 1
   shotFirstHit, breakOpen, shotIsBreak, shotOwnRemainingAtStart = nil, true, false, nil
   shotRailAfterHit, shotRailHits = false, {}
+  cpuDryShots = 0
   turn, aim, power, state = 1, 0, 5, "aim"
-  message = mode == "cpu" and "Your turn. Aim, set power, then SHOOT." or "Player 1: aim and take your shot."
+  if mode == "cpu" then
+    message = "Your turn. Aim, set power, then SHOOT."
+  elseif mode == "cpu_vs_cpu" then
+    message = "Computer 1 is preparing the break."
+  else
+    message = "Player 1: aim and take your shot."
+  end
 end
 
 local function pockets()
@@ -424,6 +434,7 @@ end
 
 local function playerName(player)
   if mode == "cpu" then return player == 1 and "You" or "Computer" end
+  if mode == "cpu_vs_cpu" then return "Computer " .. player end
   return "Player " .. player
 end
 
@@ -703,7 +714,7 @@ local function draw()
   local y = tableBottom + 1
   if y <= H then
     button(math.max(2,W-7),y,"MENU",false)
-    if state ~= "over" then
+    if state ~= "over" and mode ~= "cpu_vs_cpu" then
       button(2,y,"<",false); button(6,y,">",false); button(10,y,"-",false)
       button(14,y,"+",false); button(18,y,"FIRE",state=="aim")
       writeAt(2,y+1,"Aim "..math.floor(aim*180/math.pi+0.5).." deg   Power "..tostring(power).."/8",C.lightGray,C.black)
@@ -715,41 +726,104 @@ local function draw()
 end
 
 local function cpuTurn()
-  sleep(0.8)
   local cue = balls[1]
-  local target
-  local targetKind = group[2]
+  local targetKind = group[turn]
   if targetKind == "solid" and solidsLeft == 0 or targetKind == "stripe" and stripesLeft == 0 then
     targetKind = "eight"
   end
+  local bestAngle, bestScore
+  local fallback = {}
   for _, b in ipairs(balls) do
     if b.live and b.kind ~= "cue" and
        ((targetKind and b.kind == targetKind) or (not targetKind and b.kind ~= "eight")) then
-      target = b
-      break
+      fallback[#fallback + 1] = b
+      for _, pocket in ipairs(pockets()) do
+        local dx, dy = pocket[1] - b.x, pocket[2] - b.y
+        local distance = math.sqrt(dx*dx + dy*dy)
+        if distance > 0 then
+          local nx, ny = dx / distance, dy / distance
+          local pocketHit = raycast(b.x, b.y, nx, ny, b)
+          if pocketHit.kind == "pocket" then
+            local separation = 1 / math.sqrt((nx / (2*BALL_HIT_X))^2 + (ny / (2*BALL_HIT_Y))^2)
+            local aimX, aimY = b.x - nx*separation - cue.x, b.y - ny*separation - cue.y
+            local cueDistance = math.sqrt(aimX*aimX + aimY*aimY)
+            if cueDistance > 0 then
+              local hit = raycast(cue.x, cue.y, aimX / cueDistance, aimY / cueDistance, nil)
+              local score = cueDistance + distance
+              if hit.ball == b and (not bestScore or score < bestScore) then
+                bestAngle, bestScore = angleTo(aimY, aimX), score
+              end
+            end
+          end
+        end
+      end
     end
   end
-  if not target then for _, b in ipairs(balls) do if b.live and b.kind=="eight" then target=b end end end
-  if target then
-    local dy, dx = target.y-cue.y, target.x-cue.x
-    aim = angleTo(dy, dx)
+  if not bestAngle then
+    if #fallback == 0 then
+      for _, b in ipairs(balls) do if b.live and b.kind == "eight" then fallback[1] = b; break end end
+    end
+    if #fallback > 0 then
+      local target = fallback[math.random(#fallback)]
+      bestAngle = angleTo(target.y - cue.y, target.x - cue.x)
+    end
   end
-  startShot(cue); draw()
-  while moving() do physics(); draw(); sleep(0.02) end
-  finishShot()
-  draw()
-  if mode == "cpu" and turn == 2 and state ~= "over" then return cpuTurn() end
-  if state ~= "over" then state="aim" end
-  if turn == 1 and state ~= "over" then message="Your turn. Aim, set power, then SHOOT." end
+  if bestAngle then
+    aim = bestAngle
+    if cpuDryShots >= 3 then aim = aim + (math.random() - 0.5) * 0.5 end
+  end
+  local playerPower = power
+  if cpuDryShots >= 3 then power = math.random(3, 8) end
+  message = playerName(turn) .. " shoots."
+  startShot(cue)
+  power = playerPower
 end
 
 mode, state, turn, aim, power, message = "", "menu", 1, math.pi / 2, 5, ""
 draw()
 local menuTimer = os.startTimer(0.25)
+local cpuTimer, physicsTimer
+
+local function scheduleComputer()
+  if state == "aim" and (mode == "cpu_vs_cpu" or (mode == "cpu" and turn == 2)) then
+    cpuTimer = os.startTimer(0.8)
+  end
+end
+
+local function returnToMenu()
+  state = "menu"
+  cpuTimer, physicsTimer = nil, nil
+  menuFrame = 0
+  menuTimer = os.startTimer(0.25)
+  draw()
+end
 
 while true do
   local ev, side, x, y = os.pullEvent()
-  if ev == "timer" and side == menuTimer then
+  if ev == "timer" and side == physicsTimer then
+    physicsTimer = nil
+    if state == "moving" then
+      physics()
+      if moving() then
+        physicsTimer = os.startTimer(0.02)
+      else
+        if mode == "cpu_vs_cpu" or (mode == "cpu" and shotPlayer == 2) then
+          cpuDryShots = #shotPotted > 0 and 0 or cpuDryShots + 1
+        end
+        finishShot()
+        if state ~= "over" then state = "aim" end
+        scheduleComputer()
+      end
+      draw()
+    end
+  elseif ev == "timer" and side == cpuTimer then
+    cpuTimer = nil
+    if state == "aim" then
+      cpuTurn()
+      draw()
+      physicsTimer = os.startTimer(0.02)
+    end
+  elseif ev == "timer" and side == menuTimer then
     if state == "menu" then
       menuFrame = menuFrame + 1
       draw()
@@ -767,22 +841,19 @@ while true do
         mode = "two"
         setup()
         draw()
+      elseif x >= menuButtonX and x < menuButtonX + menuButtonW and
+             y >= menuButton3Y and y <= menuButton3Y + 2 then
+        mode = "cpu_vs_cpu"
+        setup()
+        draw()
+        scheduleComputer()
       end -- menu buttons
-    elseif state == "over" then
-      if y == H and x >= math.max(2,W-7) then
-        state = "menu"
-        menuFrame = 0
-        menuTimer = os.startTimer(0.25)
-        draw()
-      end -- menu button
-    elseif state == "aim" and not moving() then
+    elseif y == H and x >= math.max(2,W-7) then
+      returnToMenu()
+    elseif state == "aim" and not moving() and mode ~= "cpu_vs_cpu" and
+           not (mode == "cpu" and turn == 2) then
       local controlsY = tableBottom + 1
-      if y == controlsY and x >= math.max(2,W-7) then
-        state = "menu"
-        menuFrame = 0
-        menuTimer = os.startTimer(0.25)
-        draw()
-      elseif x > tableLeft and x < tableRight and y > tableTop and y < tableBottom then
+      if x > tableLeft and x < tableRight and y > tableTop and y < tableBottom then
         local cue = balls[1]
         aim = angleTo(y - cue.y, x - cue.x)
         message = "Aim set. Tap SHOOT when ready."
@@ -800,14 +871,7 @@ while true do
           local cue = balls[1]
           startShot(cue)
           draw()
-          while moving() do
-            physics()
-            draw()
-            sleep(0.02)
-          end -- shot animation loop
-          finishShot()
-          if mode == "cpu" and turn == 2 and state ~= "over" then cpuTurn() end
-          if state ~= "over" then state = "aim" end
+          physicsTimer = os.startTimer(0.02)
         end
         draw()
       end -- aim controls row
