@@ -530,15 +530,15 @@ local function draw()
   for _, b in ipairs(balls) do
     if b.live then
       local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
-      -- Solids stay colored across the whole sphere; stripes get a white shell
-      -- and a colored equatorial band, like standard pool balls.
-      local shell = b.kind == "stripe" and C.white or b.color
+      -- Solids are fully colored; striped balls are colored with a white band.
+      local shell = b.color
       for ox = -BALL_HALF_W+1, BALL_HALF_W-1 do
         writeAt(x + ox, y - 1, " ", C.black, shell)
         writeAt(x + ox, y + 1, " ", C.black, shell)
       end
+      local centerColor = b.kind == "stripe" and C.white or b.color
       for ox = -BALL_HALF_W, BALL_HALF_W do
-        writeAt(x + ox, y, " ", C.black, b.color)
+        writeAt(x + ox, y, " ", C.black, centerColor)
       end
     end
   end
@@ -577,9 +577,10 @@ local function draw()
   for _, b in ipairs(balls) do
     if b.live then
       local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
-      local numberColor = (b.color == C.black or b.color == C.blue or b.color == C.red or b.color == C.purple or b.color == C.brown) and C.white or C.black
+      local numberColor = b.kind == "stripe" and C.black or ((b.color == C.black or b.color == C.blue or b.color == C.red or b.color == C.purple or b.color == C.brown) and C.white or C.black)
       local labelX = #b.glyph > 1 and x - 1 or x
-      writeAt(labelX, y, b.glyph, numberColor, b.color)
+      local numberBackground = b.kind == "stripe" and C.white or b.color
+      writeAt(labelX, y, b.glyph, numberColor, numberBackground)
     end
   end
   local y = tableBottom + 1
