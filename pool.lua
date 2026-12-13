@@ -18,19 +18,13 @@ local oldTerm = term.redirect(monitor)
 local W, H = monitor.getSize()
 local C = colors
 local bg = C.green
-local BALL_OUTLINE = {
-  [C.white] = C.gray, [C.orange] = C.brown, [C.magenta] = C.purple,
-  [C.lightBlue] = C.blue, [C.yellow] = C.orange, [C.lime] = C.green,
-  [C.pink] = C.purple, [C.gray] = C.black, [C.lightGray] = C.gray,
-  [C.cyan] = C.blue, [C.purple] = C.blue, [C.blue] = C.black,
-  [C.brown] = C.black, [C.red] = C.brown, [C.black] = C.black,
-  [C.green] = C.black
-}
 local tableTop, tableBottom = 3, H - 1
 local tableSpan = tableBottom - tableTop
+local tableWidth = math.min(W - 6, math.max(16, math.floor(tableSpan * 1.15)))
 local tableWidth = math.min(W - 6, math.max(24, math.floor(tableSpan * 1.6)))
 local tableLeft = math.floor((W - tableWidth) / 2)
 local tableRight = tableLeft + tableWidth
+-- Ball sprites use filled 3x3 squares made from colored terminal cells.
 -- Ball sprites occupy a rounded 5x3 terminal-cell footprint.
 local BALL_R = 1
 local BALL_HALF_W, BALL_HALF_H = 2 * BALL_R, BALL_R
@@ -67,6 +61,7 @@ local function setup()
   -- The cue ball is alone at the head spot; the triangle sits at the foot end.
   -- Place the cue ball at the head spot, safely outside the head pocket's capture radius.
   balls[#balls + 1] = {x = cx, y = tableTop + BALL_R + 0.5, vx = 0, vy = 0, kind = "cue", glyph = "0", color = C.white, live = true}
+  local rowGap, colGap = 2.0 * BALL_R, 2.4 * BALL_R
   local rowGap, colGap = 2.0 * BALL_R, 4.6 * BALL_R
   local sx = cx
   -- Leave one clear character row between the back of the rack and the foot cushion.
@@ -100,6 +95,8 @@ end
 
 -- Cast a unit ray to the nearest ball or cushion in the 2D table field.
 local function raycast(x, y, dx, dy, ignoredBall)
+  local minX, maxX = tableLeft + BALL_R, tableRight - BALL_R
+  local minY, maxY = tableTop + BALL_R, tableBottom - BALL_R
   local minX, maxX = tableLeft + BALL_HIT_X, tableRight - BALL_HIT_X
   local minY, maxY = tableTop + BALL_HIT_Y, tableBottom - BALL_HIT_Y
   local best = {distance = math.huge, kind = "rail"}
@@ -113,10 +110,15 @@ local function raycast(x, y, dx, dy, ignoredBall)
   if dy > 0 then consider((maxY-y)/dy, "rail", "y")
   elseif dy < 0 then consider((minY-y)/dy, "rail", "y") end
 
+  local hitRadius = 1.6 * BALL_R
   -- The ray hits the Minkowski-sum ellipse of both visible ball footprints.
   local hitHalfW, hitHalfH = 2 * BALL_HIT_X, 2 * BALL_HIT_Y
   for _, b in ipairs(balls) do
     if b.live and b.kind ~= "cue" and b ~= ignoredBall then
+      local mx, my = x-b.x, y-b.y
+      local projection = mx*dx + my*dy
+      local c = mx*mx + my*my - hitRadius*hitRadius
+      local disc = projection*projection - c
       local mx, my = (x-b.x)/hitHalfW, (y-b.y)/hitHalfH
       local rayX, rayY = dx/hitHalfW, dy/hitHalfH
       local projection = mx*rayX + my*rayY
@@ -124,6 +126,7 @@ local function raycast(x, y, dx, dy, ignoredBall)
       local c = mx*mx + my*my - 1
       local disc = projection*projection - a*c
       if disc >= 0 then
+        consider(-projection-math.sqrt(disc), "ball", nil, b)
         local root = math.sqrt(disc)
         local distance = (-projection-root)/a
         if distance <= 0.01 then distance = (-projection+root)/a end
@@ -135,6 +138,7 @@ local function raycast(x, y, dx, dy, ignoredBall)
   if best.kind == "rail" then
     for _, p in ipairs(pockets()) do
       local px, py = best.x-p[1], best.y-p[2]
+      local capture = BALL_R + 0.6
       local capture = pocketCaptureRadius()
       if px*px + py*py < capture*capture then best.kind = "pocket"; break end
     end
@@ -192,6 +196,7 @@ end
 local function nearestPocket(b)
   for _, p in ipairs(pockets()) do
     local dx, dy = b.x - p[1], b.y - p[2]
+    local capture = BALL_R + 0.6
     local capture = pocketCaptureRadius()
     if dx * dx + dy * dy < capture * capture then return true end
   end
@@ -201,6 +206,7 @@ end
 local function startShot(cue)
   shotPotted, shotScratch, shotPlayer = {}, false, turn
   -- Eight stages; stage 8 reaches four times the former maximum shot speed.
+  local speed = power * 7
   local speed = power * 17.5
   cue.vx, cue.vy = math.cos(aim) * speed, math.sin(aim) * speed
   state = "moving"
@@ -208,6 +214,7 @@ end
 
 -- Fixed-step 2D billiards: rolling drag, cushion rebound, ball impulses, and pockets.
 local function physics()
+  local dt, substeps, radius, edgeX, edgeY, restitution = 0.02, 6, 0.8 * BALL_R, BALL_R, BALL_R, 0.92
   local dt, substeps, edgeX, edgeY, restitution = 0.02, 6, BALL_HIT_X, BALL_HIT_Y, 0.92
   local step = dt / substeps
   for _ = 1, substeps do
@@ -235,6 +242,10 @@ local function physics()
           local b = balls[j]
           if b.live then
             local dx, dy = b.x-a.x, b.y-a.y
+            local d2 = dx*dx + dy*dy
+            local diameter = radius * 2
+            if d2 > 0 and d2 < diameter*diameter then
+              local d = math.sqrt(d2); local nx, ny = dx/d, dy/d
             local pairW, pairH = 2 * BALL_HIT_X, 2 * BALL_HIT_Y
             local scaledX, scaledY = dx/pairW, dy/pairH
             local scaledDistance = math.sqrt(scaledX*scaledX + scaledY*scaledY)
@@ -255,6 +266,9 @@ local function physics()
                 a.vx, a.vy = a.vx-impulse*nx, a.vy-impulse*ny
                 b.vx, b.vy = b.vx+impulse*nx, b.vy+impulse*ny
               end
+              local overlap = (diameter-d)/2
+              a.x, a.y = a.x-nx*overlap, a.y-ny*overlap
+              b.x, b.y = b.x+nx*overlap, b.y+ny*overlap
               a.x, a.y = a.x-nx*overlap/2, a.y-ny*overlap/2
               b.x, b.y = b.x+nx*overlap/2, b.y+ny*overlap/2
             end
@@ -267,6 +281,7 @@ local function physics()
       if b.live then
         local speed = math.sqrt(b.vx*b.vx + b.vy*b.vy)
         -- Stronger rolling resistance shortens long slides, especially after full-power shots.
+        local drag = 5 + speed * 0.12
         local drag = 5 + speed * 0.25
         local slowed = math.max(0, speed - drag*step)
         if speed > 0 then b.vx, b.vy = b.vx*slowed/speed, b.vy*slowed/speed end
@@ -325,6 +340,7 @@ local function draw()
   end
   writeAt(2,2,message or "",C.white,C.black)
   local powerLabel = "POWER: " .. tostring(power) .. "/8"
+  writeAt(math.max(2,W-7),1,"PWR " .. tostring(power),C.yellow,C.black)
   writeAt(math.max(2,W-#powerLabel-1),1,powerLabel,C.yellow,C.black)
   if state == "over" then button(math.max(2,W-13),H-2,"MENU",false) end
   -- Rails and felt
@@ -341,6 +357,21 @@ local function draw()
         if x >= tableLeft and x <= tableRight and y >= tableTop and y <= tableBottom then
           writeAt(x, y, " ", C.black, C.black)
         end
+      end
+    end
+  end
+  -- Cast a separate, visible shadow onto the felt behind each ball.
+  for _, b in ipairs(balls) do
+    if b.live then
+      local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
+      for ox = 0, 2 do
+        local sx, sy = x + ox, y + 2
+        local onFelt = sx > tableLeft and sx < tableRight and sy > tableTop and sy < tableBottom
+        local inPocket = false
+        for _, p in ipairs(pockets()) do
+          if math.abs(sx-p[1]) <= 1 and math.abs(sy-p[2]) <= 1 then inPocket = true; break end
+        end
+        if onFelt and not inPocket then writeAt(sx, sy, " ", C.black, C.gray) end
       end
     end
   end
@@ -371,16 +402,20 @@ local function draw()
   for _, b in ipairs(balls) do
     if b.live then
       local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
-      -- Dark edges and lower shading give each small sprite an outlined sphere look.
-      local edge = BALL_OUTLINE[b.color] or C.black
-      local shell = b.kind == "stripe" and C.white or b.color
+      for oy = -1, 1 do
+        for ox = -1, 1 do
+          writeAt(x + ox, y + oy, " ", C.black, b.color)
+        end
+      -- Black contour, colored center, and white caps for striped balls.
       for ox = -BALL_HALF_W+1, BALL_HALF_W-1 do
-        local top = math.abs(ox) == 1 and edge or shell
+        local border = math.abs(ox) == 1
+        local top = border and C.black or (b.kind == "stripe" and C.white or b.color)
+        local bottom = border and C.black or (b.kind == "stripe" and C.white or b.color)
         writeAt(x + ox, y - 1, " ", C.black, top)
-        writeAt(x + ox, y + 1, " ", C.black, edge)
+        writeAt(x + ox, y + 1, " ", C.black, bottom)
       end
       for ox = -BALL_HALF_W, BALL_HALF_W do
-        local shade = math.abs(ox) == BALL_HALF_W and edge or b.color
+        local shade = math.abs(ox) == BALL_HALF_W and C.black or b.color
         writeAt(x + ox, y, " ", C.black, shade)
       end
     end
@@ -396,6 +431,9 @@ local function draw()
   end
   local y = tableBottom + 1
   if y <= H then
+    button(2,y,"< AIM",false); button(9,y,"AIM >",false); button(16,y,"- PWR",false)
+    button(23,y,"+ PWR",false); button(math.max(2,W-10),y,"SHOOT",state=="aim")
+    writeAt(2,y+1,"Aim "..math.floor(aim*180/math.pi+0.5).." deg   Power "..math.floor(power*10)/10,C.lightGray,C.black)
     button(2,y,"<",false); button(6,y,">",false); button(10,y,"-",false)
     button(14,y,"+",false); button(18,y,"FIRE",state=="aim")
     writeAt(2,y+1,"Aim "..math.floor(aim*180/math.pi+0.5).." deg   Power "..tostring(power).."/8",C.lightGray,C.black)
@@ -441,6 +479,10 @@ while true do
         message = "Aim set. Tap SHOOT when ready."
         draw()
       elseif y == controlsY then
+        if x <= 7 then aim=aim-math.pi/12
+        elseif x <= 14 then aim=aim+math.pi/12
+        elseif x <= 21 then power=math.max(1,power-0.5)
+        elseif x <= W-11 then power=math.min(5,power+0.5)
         if x <= 5 then aim=aim-math.pi/12
         elseif x <= 9 then aim=aim+math.pi/12
         elseif x <= 13 then power=math.max(1,power-1)
