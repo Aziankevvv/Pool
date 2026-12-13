@@ -363,19 +363,25 @@ local function draw()
   for _, b in ipairs(balls) do
     if b.live then
       local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
-      -- 5x3 pixel-art sphere: rounded ends, lit upper-left, shaded lower-right.
+      -- Solids stay colored across the whole sphere; stripes get a white shell
+      -- and a colored equatorial band, like standard pool balls.
       for ox = -BALL_HALF_W+1, BALL_HALF_W-1 do
-        local topShade = (ox == -1 or b.kind == "cue") and C.lightGray or b.color
-        local bottomShade = C.gray
+        local topShade
+        local bottomShade
+        if b.kind == "stripe" then
+          topShade = ox == -1 and C.white or C.lightGray
+          bottomShade = C.lightGray
+        else
+          topShade = (ox == -1 or b.kind == "cue") and C.lightGray or b.color
+          bottomShade = C.gray
+        end
         writeAt(x + ox, y - 1, " ", C.black, topShade)
         writeAt(x + ox, y + 1, " ", C.black, bottomShade)
       end
       for ox = -BALL_HALF_W, BALL_HALF_W do
         local shade = b.color
-        if b.kind == "stripe" and math.abs(ox) == 1 then
-          shade = C.white
-        elseif math.abs(ox) == 2 or (b.kind == "cue" and ox == 1) then
-          shade = b.color == C.black and C.gray or C.gray
+        if math.abs(ox) == 2 or (b.kind == "cue" and ox == 1) then
+          shade = C.gray
         end
         writeAt(x + ox, y, " ", C.black, shade)
       end
