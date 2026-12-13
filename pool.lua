@@ -384,17 +384,14 @@ local function draw()
   for _, b in ipairs(balls) do
     if b.live then
       local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
-      -- Black contour, colored center, and white caps for striped balls.
+      -- Keep the full ball surface visible; striped balls retain their white shell.
+      local shell = b.kind == "stripe" and C.white or b.color
       for ox = -BALL_HALF_W+1, BALL_HALF_W-1 do
-        local border = math.abs(ox) == 1
-        local top = border and C.black or (b.kind == "stripe" and C.white or b.color)
-        local bottom = border and C.black or (b.kind == "stripe" and C.white or b.color)
-        writeAt(x + ox, y - 1, " ", C.black, top)
-        writeAt(x + ox, y + 1, " ", C.black, bottom)
+        writeAt(x + ox, y - 1, " ", C.black, shell)
+        writeAt(x + ox, y + 1, " ", C.black, shell)
       end
       for ox = -BALL_HALF_W, BALL_HALF_W do
-        local shade = math.abs(ox) == BALL_HALF_W and C.black or b.color
-        writeAt(x + ox, y, " ", C.black, shade)
+        writeAt(x + ox, y, " ", C.black, b.color)
       end
     end
   end
