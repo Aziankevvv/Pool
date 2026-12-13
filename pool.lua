@@ -23,8 +23,9 @@ local tableSpan = tableBottom - tableTop
 local tableWidth = math.min(W - 6, math.max(24, math.floor(tableSpan * 1.6)))
 local tableLeft = math.floor((W - tableWidth) / 2)
 local tableRight = tableLeft + tableWidth
--- Ball sprites use filled 3x3 squares made from colored terminal cells.
+-- Ball sprites occupy a rounded 5x3 terminal-cell footprint.
 local BALL_R = 1
+local BALL_HALF_W, BALL_HALF_H = 2 * BALL_R, BALL_R
 local balls, mode, turn, aim, power, state, message
 local solidsLeft, stripesLeft, group, winner
 local shotPotted, shotScratch, shotPlayer = {}, false, 1
@@ -84,8 +85,8 @@ end
 
 -- Cast a unit ray to the nearest ball or cushion in the 2D table field.
 local function raycast(x, y, dx, dy, ignoredBall)
-  local minX, maxX = tableLeft + 2 * BALL_R, tableRight - 2 * BALL_R
-  local minY, maxY = tableTop + BALL_R, tableBottom - BALL_R
+  local minX, maxX = tableLeft + BALL_HALF_W, tableRight - BALL_HALF_W
+  local minY, maxY = tableTop + BALL_HALF_H, tableBottom - BALL_HALF_H
   local best = {distance = math.huge, kind = "rail"}
   local function consider(distance, kind, axis, ball)
     if distance and distance > 0.01 and distance < best.distance then
@@ -97,15 +98,21 @@ local function raycast(x, y, dx, dy, ignoredBall)
   if dy > 0 then consider((maxY-y)/dy, "rail", "y")
   elseif dy < 0 then consider((minY-y)/dy, "rail", "y") end
 
-  local hitRadius = 1.6 * BALL_R
+  -- The ray hits the Minkowski-sum ellipse of both visible ball footprints.
+  local hitHalfW, hitHalfH = 2 * BALL_HALF_W, 2 * BALL_HALF_H
   for _, b in ipairs(balls) do
     if b.live and b.kind ~= "cue" and b ~= ignoredBall then
-      local mx, my = x-b.x, y-b.y
-      local projection = mx*dx + my*dy
-      local c = mx*mx + my*my - hitRadius*hitRadius
-      local disc = projection*projection - c
+      local mx, my = (x-b.x)/hitHalfW, (y-b.y)/hitHalfH
+      local rayX, rayY = dx/hitHalfW, dy/hitHalfH
+      local projection = mx*rayX + my*rayY
+      local a = rayX*rayX + rayY*rayY
+      local c = mx*mx + my*my - 1
+      local disc = projection*projection - a*c
       if disc >= 0 then
-        consider(-projection-math.sqrt(disc), "ball", nil, b)
+        local root = math.sqrt(disc)
+        local distance = (-projection-root)/a
+        if distance <= 0.01 then distance = (-projection+root)/a end
+        consider(distance, "ball", nil, b)
       end
     end
   end
@@ -186,7 +193,7 @@ end
 
 -- Fixed-step 2D billiards: rolling drag, cushion rebound, ball impulses, and pockets.
 local function physics()
-  local dt, substeps, radius, edgeX, edgeY, restitution = 0.02, 6, 0.8 * BALL_R, 2 * BALL_R, BALL_R, 0.92
+  local dt, substeps, edgeX, edgeY, restitution = 0.02, 6, BALL_HALF_W, BALL_HALF_H, 0.92
   local step = dt / substeps
   for _ = 1, substeps do
     for _, b in ipairs(balls) do
@@ -213,19 +220,28 @@ local function physics()
           local b = balls[j]
           if b.live then
             local dx, dy = b.x-a.x, b.y-a.y
-            local d2 = dx*dx + dy*dy
-            local diameter = radius * 2
-            if d2 > 0 and d2 < diameter*diameter then
-              local d = math.sqrt(d2); local nx, ny = dx/d, dy/d
+            local pairW, pairH = 2 * BALL_HALF_W, 2 * BALL_HALF_H
+            local scaledX, scaledY = dx/pairW, dy/pairH
+            local scaledDistance = math.sqrt(scaledX*scaledX + scaledY*scaledY)
+            if scaledDistance < 1 then
+              -- Ellipse gradient gives the contact normal in table coordinates.
+              local gx, gy = dx/(pairW*pairW), dy/(pairH*pairH)
+              local gradientLength = math.sqrt(gx*gx + gy*gy)
+              local nx, ny, overlap
+              if gradientLength > 0.000001 then
+                nx, ny = gx/gradientLength, gy/gradientLength
+                overlap = (1-scaledDistance)*scaledDistance/gradientLength
+              else
+                nx, ny, overlap = 1, 0, pairW
+              end
               local closing = (a.vx-b.vx)*nx + (a.vy-b.vy)*ny
               if closing > 0 then
                 local impulse = (1 + restitution) * closing / 2
                 a.vx, a.vy = a.vx-impulse*nx, a.vy-impulse*ny
                 b.vx, b.vy = b.vx+impulse*nx, b.vy+impulse*ny
               end
-              local overlap = (diameter-d)/2
-              a.x, a.y = a.x-nx*overlap, a.y-ny*overlap
-              b.x, b.y = b.x+nx*overlap, b.y+ny*overlap
+              a.x, a.y = a.x-nx*overlap/2, a.y-ny*overlap/2
+              b.x, b.y = b.x+nx*overlap/2, b.y+ny*overlap/2
             end
           end
         end
@@ -320,6 +336,8 @@ local function draw()
     if hit and hit.ball then
       local ball = hit.ball
       local nx, ny = ball.x-hit.x, ball.y-hit.y
+      -- Match the predicted object-ball path to the elliptical hitbox normal.
+      nx, ny = nx/((2*BALL_HALF_W)^2), ny/((2*BALL_HALF_H)^2)
       local length = math.sqrt(nx*nx + ny*ny)
       if length > 0 then
         nx, ny = nx/length, ny/length
@@ -339,13 +357,13 @@ local function draw()
     if b.live then
       local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
       -- 5x3 pixel-art sphere: rounded ends, lit upper-left, shaded lower-right.
-      for ox = -1, 1 do
+      for ox = -BALL_HALF_W+1, BALL_HALF_W-1 do
         local topShade = (ox == -1 or b.kind == "cue") and C.lightGray or b.color
         local bottomShade = C.gray
         writeAt(x + ox, y - 1, " ", C.black, topShade)
         writeAt(x + ox, y + 1, " ", C.black, bottomShade)
       end
-      for ox = -2, 2 do
+      for ox = -BALL_HALF_W, BALL_HALF_W do
         local shade = b.color
         if b.kind == "stripe" and math.abs(ox) == 1 then
           shade = C.white
