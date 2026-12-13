@@ -116,8 +116,9 @@ local function setup()
     for col = 1, row do
       local number = rackNumbers[#balls]
       local kind = number == 8 and "eight" or (number < 8 and "solid" or "stripe")
+      local ballColor = number == 13 and C.orange or palette[number]
       balls[#balls + 1] = {x = sx + (col - (row + 1) / 2) * colGap, y = sy + (row - 1) * rowGap,
-        vx = 0, vy = 0, kind = kind, glyph = tostring(number), color = palette[number], live = true}
+        vx = 0, vy = 0, kind = kind, glyph = tostring(number), color = ballColor, live = true}
     end
   end
   solidsLeft, stripesLeft, group, winner = 7, 7, {}, nil
@@ -531,12 +532,13 @@ local function draw()
     if b.live then
       local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
       -- Solids are fully colored; striped balls are colored with a white band.
-      local shell = b.color
+      local ballColor = b.glyph == "13" and C.orange or b.color
+      local shell = ballColor
       for ox = -BALL_HALF_W+1, BALL_HALF_W-1 do
         writeAt(x + ox, y - 1, " ", C.black, shell)
         writeAt(x + ox, y + 1, " ", C.black, shell)
       end
-      local centerColor = b.kind == "stripe" and C.white or b.color
+      local centerColor = b.kind == "stripe" and C.white or ballColor
       for ox = -BALL_HALF_W, BALL_HALF_W do
         writeAt(x + ox, y, " ", C.black, centerColor)
       end
