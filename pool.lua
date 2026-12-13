@@ -14,8 +14,10 @@ if not monitor then
 end
 
 monitor.setTextScale(0.5)
-local oldTerm = term.redirect(monitor)
 local W, H = monitor.getSize()
+-- Render each frame off-screen, then reveal it once it is complete.
+local displayBuffer = window.create(monitor, 1, 1, W, H, false)
+local oldTerm = term.redirect(displayBuffer)
 local C = colors
 local bg = C.green
 local tableTop, tableBottom = 3, H - 1
@@ -307,12 +309,14 @@ local function finishShot()
 end
 
 local function draw()
+  displayBuffer.setVisible(false)
   term.setBackgroundColor(C.black); term.setTextColor(C.white); term.clear()
   writeAt(2,1,"TOUCH POOL",C.white,C.black)
   if state == "menu" then
     writeAt(2,3,"Choose a game mode:",C.white,C.black)
     button(3,5,"VS COMPUTER",false); button(3,7,"2 PLAYERS",false)
     writeAt(2,10,"Touch a button to start.",C.lightGray,C.black)
+    displayBuffer.setVisible(true)
     return
   end
   writeAt(2,2,message or "",C.white,C.black)
@@ -411,6 +415,7 @@ local function draw()
     if group[1] then writeAt(2,y+2,"P1: "..group[1].."s",C.white,C.black) end
     if group[2] then writeAt(13,y+2,"P2: "..group[2].."s",C.white,C.black) end
   end
+  displayBuffer.setVisible(true)
 end
 
 local function cpuTurn()
