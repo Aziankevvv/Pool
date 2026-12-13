@@ -48,11 +48,29 @@ local tableSpan = tableBottom - tableTop
 local tableWidth = math.min(W - 6, math.max(24, math.floor(tableSpan * 1.6)))
 local tableLeft = math.floor((W - tableWidth) / 2)
 local tableRight = tableLeft + tableWidth
--- Ball sprites occupy a rounded 5x3 terminal-cell footprint.
+-- Ball sprites occupy a 5x3 terminal-cell footprint with 2x3 pixels per cell.
 local BALL_R = 1
 local BALL_HALF_W, BALL_HALF_H = 2 * BALL_R, BALL_R
 -- Include half a terminal cell beyond the outermost painted cell centers.
 local BALL_HIT_X, BALL_HIT_Y = BALL_HALF_W + 0.5, BALL_HALF_H + 0.5
+local ballSprite = {}
+do
+  -- Center the circle on a pixel so the sprite has the same width and height.
+  local radius = 4.2 * BALL_R
+  for row = -BALL_HALF_H, BALL_HALF_H do
+    ballSprite[row] = {}
+    for col = -BALL_HALF_W, BALL_HALF_W do
+      local mask = 0
+      for pixelY = 0, 2 do
+        for pixelX = 0, 1 do
+          local x, y = 2 * col + pixelX, 3 * row + pixelY - 1
+          if x*x + y*y <= radius*radius then mask = mask + 2^(2 * pixelY + pixelX) end
+        end
+      end
+      ballSprite[row][col] = mask
+    end
+  end
+end
 local POCKET_DRAW_RADIUS = 3
 local POCKET_CAPTURE_RADIUS = math.sqrt(BALL_HIT_X^2 + BALL_HIT_Y^2) + 1.5
 local cueSpotY = tableTop + BALL_HIT_Y + 1
@@ -517,6 +535,44 @@ local function finishShot()
   message = actor .. " pocketed " .. pottedText .. ". " .. status .. " " .. nextText
 end
 
+local function drawBall(ball)
+  local x, y = math.floor(ball.x + 0.5), math.floor(ball.y + 0.5)
+  for row = -BALL_HALF_H, BALL_HALF_H do
+    local fill = row == 0 and ball.kind == "stripe" and C.white or ball.color
+    for col = -BALL_HALF_W, BALL_HALF_W do
+      local mask = ballSprite[row][col]
+      local cellX, cellY = x + col, y + row
+      if mask == 63 then
+        writeAt(cellX, cellY, " ", C.black, fill)
+      elseif mask ~= 0 and cellX >= 1 and cellX <= W and cellY >= 1 and cellY <= H then
+        local text, foreground, background = displayBuffer.getLine(cellY)
+        local character = text:byte(cellX)
+        local foregroundColor = 2^tonumber(foreground:sub(cellX, cellX), 16)
+        local backgroundColor = 2^tonumber(background:sub(cellX, cellX), 16)
+        local oldMask = character >= 128 and character <= 159 and character - 128 or 0
+        local counts = {}
+        for pixel = 0, 5 do
+          local bit = 2^pixel
+          if math.floor(mask / bit) % 2 == 0 then
+            local color = math.floor(oldMask / bit) % 2 == 1 and foregroundColor or backgroundColor
+            counts[color] = (counts[color] or 0) + 1
+          end
+        end
+        local backdrop, largest = backgroundColor, 0
+        for color, count in pairs(counts) do
+          if count > largest then backdrop, largest = color, count end
+        end
+        -- CC:Tweaked glyphs use the background color for the bottom-right pixel.
+        if mask >= 32 then
+          writeAt(cellX, cellY, string.char(191 - mask), backdrop, fill)
+        else
+          writeAt(cellX, cellY, string.char(128 + mask), fill, backdrop)
+        end
+      end
+    end
+  end
+end
+
 local function draw()
   displayBuffer.setVisible(false)
   term.setBackgroundColor(C.black); term.setTextColor(C.white); term.clear()
@@ -573,20 +629,7 @@ local function draw()
     end
   end
   for _, b in ipairs(balls) do
-    if b.live then
-      local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
-      -- Solids are fully colored; striped balls are colored with a white band.
-      local ballColor = b.glyph == "13" and C.orange or b.color
-      local shell = ballColor
-      for ox = -BALL_HALF_W+1, BALL_HALF_W-1 do
-        writeAt(x + ox, y - 1, " ", C.black, shell)
-        writeAt(x + ox, y + 1, " ", C.black, shell)
-      end
-      local centerColor = b.kind == "stripe" and C.white or ballColor
-      for ox = -BALL_HALF_W, BALL_HALF_W do
-        writeAt(x + ox, y, " ", C.black, centerColor)
-      end
-    end
+    if b.live then drawBall(b) end
   end
   -- Draw shadows after the aim guide and skip cells covered by another ball.
   for _, b in ipairs(balls) do
@@ -603,8 +646,7 @@ local function draw()
             if other.live then
               local bx, by = math.floor(other.x + 0.5), math.floor(other.y + 0.5)
               local dx, dy = shadowX - bx, shadowY - by
-              if (dy == 0 and math.abs(dx) <= BALL_HALF_W) or
-                 (math.abs(dy) == BALL_HALF_H and math.abs(dx) < BALL_HALF_W) then
+              if math.abs(dy) <= BALL_HALF_H and math.abs(dx) <= BALL_HALF_W and ballSprite[dy][dx] ~= 0 then
                 onBall = true
                 break
               end
