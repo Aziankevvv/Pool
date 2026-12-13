@@ -38,16 +38,17 @@ local soundMessage
 local soundButtonLabel = "TEST SOUND"
 local soundButtonX = math.max(1, math.floor((W - #soundButtonLabel - 2) / 2) + 1)
 
-local function playGameSound(name, volume, pitch, fallbackInstrument, fallbackPitch)
+local function playGameSound(name, volume, pitch, instrument, notePitch)
   if not soundSpeaker then return false end
+  -- Notes can overlap in one tick, which keeps rapid ball impacts audible.
   local ok, played = pcall(function()
-    return soundSpeaker.playSound(name, volume, pitch)
+    return soundSpeaker.playNote(instrument, volume, notePitch)
   end)
   if ok and played then return true end
-  local noteOk, notePlayed = pcall(function()
-    return soundSpeaker.playNote(fallbackInstrument, volume, fallbackPitch)
+  local soundOk, soundPlayed = pcall(function()
+    return soundSpeaker.playSound(name, volume, pitch)
   end)
-  return noteOk and notePlayed == true
+  return soundOk and soundPlayed == true
 end
 
 local bg = C.green
@@ -335,7 +336,7 @@ local function startShot(cue)
   -- Eight stages; stage 8 reaches four times the former maximum shot speed.
   local speed = power * 17.5
   cue.vx, cue.vy = math.cos(aim) * speed, math.sin(aim) * speed
-  playGameSound("minecraft:block.wood.hit", 0.8 + power * 0.1, 1.4, "hat", 8)
+  playGameSound("minecraft:block.wood.hit", 1.3 + power * 0.1, 1.4, "hat", 8)
   state = "moving"
 end
 
@@ -353,7 +354,7 @@ local function physics()
       if b.live then
         b.x, b.y = b.x + b.vx * step, b.y + b.vy * step
         if isInPocket(b.x, b.y) then
-          playGameSound("minecraft:block.wood.fall", 1.4, 0.65, "basedrum", 5)
+          playGameSound("minecraft:block.wood.fall", 2, 0.65, "basedrum", 5)
           b.live, b.vx, b.vy = false, 0, 0
           if b.kind == "cue" then shotScratch = true else shotPotted[#shotPotted + 1] = b end
         else
@@ -361,22 +362,22 @@ local function physics()
           local minY, maxY = tableTop + edgeY, tableBottom - edgeY
           if b.x < minX then
             recordRailHit(b)
-            playGameSound("minecraft:block.wood.hit", math.min(1.4, 0.45 + math.abs(b.vx) / 80), 0.7, "basedrum", 8)
+            playGameSound("minecraft:block.wood.hit", math.min(2.4, 1.4 + math.abs(b.vx) / 80), 0.7, "basedrum", 8)
             b.x, b.vx = minX, math.abs(b.vx) * 0.82
           end
           if b.x > maxX then
             recordRailHit(b)
-            playGameSound("minecraft:block.wood.hit", math.min(1.4, 0.45 + math.abs(b.vx) / 80), 0.7, "basedrum", 8)
+            playGameSound("minecraft:block.wood.hit", math.min(2.4, 1.4 + math.abs(b.vx) / 80), 0.7, "basedrum", 8)
             b.x, b.vx = maxX, -math.abs(b.vx) * 0.82
           end
           if b.y < minY then
             recordRailHit(b)
-            playGameSound("minecraft:block.wood.hit", math.min(1.4, 0.45 + math.abs(b.vy) / 80), 0.7, "basedrum", 8)
+            playGameSound("minecraft:block.wood.hit", math.min(2.4, 1.4 + math.abs(b.vy) / 80), 0.7, "basedrum", 8)
             b.y, b.vy = minY, math.abs(b.vy) * 0.82
           end
           if b.y > maxY then
             recordRailHit(b)
-            playGameSound("minecraft:block.wood.hit", math.min(1.4, 0.45 + math.abs(b.vy) / 80), 0.7, "basedrum", 8)
+            playGameSound("minecraft:block.wood.hit", math.min(2.4, 1.4 + math.abs(b.vy) / 80), 0.7, "basedrum", 8)
             b.y, b.vy = maxY, -math.abs(b.vy) * 0.82
           end
         end
@@ -406,7 +407,7 @@ local function physics()
               end
               local closing = (a.vx-b.vx)*nx + (a.vy-b.vy)*ny
               if closing > 0 then
-                local volume = math.min(1.6, 0.4 + closing / 75)
+                local volume = math.min(2.4, 1.4 + closing / 75)
                 local pitch = math.min(1.9, 1.25 + closing / 180)
                 playGameSound("minecraft:block.stone.hit", volume, pitch, "hat", 12)
                 if not shotFirstHit then
