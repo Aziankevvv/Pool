@@ -18,6 +18,14 @@ local oldTerm = term.redirect(monitor)
 local W, H = monitor.getSize()
 local C = colors
 local bg = C.green
+local BALL_OUTLINE = {
+  [C.white] = C.gray, [C.orange] = C.brown, [C.magenta] = C.purple,
+  [C.lightBlue] = C.blue, [C.yellow] = C.orange, [C.lime] = C.green,
+  [C.pink] = C.purple, [C.gray] = C.black, [C.lightGray] = C.gray,
+  [C.cyan] = C.blue, [C.purple] = C.blue, [C.blue] = C.black,
+  [C.brown] = C.black, [C.red] = C.brown, [C.black] = C.black,
+  [C.green] = C.black
+}
 local tableTop, tableBottom = 3, H - 1
 local tableSpan = tableBottom - tableTop
 local tableWidth = math.min(W - 6, math.max(24, math.floor(tableSpan * 1.6)))
@@ -363,15 +371,17 @@ local function draw()
   for _, b in ipairs(balls) do
     if b.live then
       local x,y=math.floor(b.x+0.5),math.floor(b.y+0.5)
-      -- Solids stay colored across the whole sphere; stripes get a white shell
-      -- and a colored equatorial band, like standard pool balls.
+      -- Dark edges and lower shading give each small sprite an outlined sphere look.
+      local edge = BALL_OUTLINE[b.color] or C.black
+      local shell = b.kind == "stripe" and C.white or b.color
       for ox = -BALL_HALF_W+1, BALL_HALF_W-1 do
-        local shell = b.kind == "stripe" and C.white or b.color
-        writeAt(x + ox, y - 1, " ", C.black, shell)
-        writeAt(x + ox, y + 1, " ", C.black, shell)
+        local top = math.abs(ox) == 1 and edge or shell
+        writeAt(x + ox, y - 1, " ", C.black, top)
+        writeAt(x + ox, y + 1, " ", C.black, edge)
       end
       for ox = -BALL_HALF_W, BALL_HALF_W do
-        writeAt(x + ox, y, " ", C.black, b.color)
+        local shade = math.abs(ox) == BALL_HALF_W and edge or b.color
+        writeAt(x + ox, y, " ", C.black, shade)
       end
     end
   end
