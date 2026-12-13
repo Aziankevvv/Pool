@@ -2,15 +2,10 @@
 -- Save as pool.lua and run: pool
 
 local monitor, soundSpeaker
-if peripheral.getType("left") == "speaker" then
-  soundSpeaker = peripheral.wrap("left")
-end
 for _, name in ipairs(peripheral.getNames()) do
   local kind = peripheral.getType(name)
   if kind == "monitor" and not monitor then
     monitor = peripheral.wrap(name)
-  elseif kind == "speaker" and not soundSpeaker then
-    soundSpeaker = peripheral.wrap(name)
   end
 end
 if not monitor then
@@ -30,6 +25,15 @@ local menuButton3Y = menuButton2Y + 4
 local displayBuffer = window.create(monitor, 1, 1, W, H, false)
 local oldTerm = term.redirect(displayBuffer)
 local C = colors
+
+local function findSpeaker()
+  if peripheral.getType("left") == "speaker" then return peripheral.wrap("left") end
+  for _, name in ipairs(peripheral.getNames()) do
+    if peripheral.getType(name) == "speaker" then return peripheral.wrap(name) end
+  end
+end
+
+soundSpeaker = findSpeaker()
 
 local function playGameSound(name, volume, pitch, fallbackInstrument, fallbackPitch)
   if not soundSpeaker then return end
@@ -326,6 +330,7 @@ local function startShot(cue)
   -- Eight stages; stage 8 reaches four times the former maximum shot speed.
   local speed = power * 17.5
   cue.vx, cue.vy = math.cos(aim) * speed, math.sin(aim) * speed
+  playGameSound("minecraft:block.wood.hit", 0.8 + power * 0.1, 1.4, "hat", 8)
   state = "moving"
 end
 
@@ -343,7 +348,7 @@ local function physics()
       if b.live then
         b.x, b.y = b.x + b.vx * step, b.y + b.vy * step
         if isInPocket(b.x, b.y) then
-          playGameSound("minecraft:block.note_block.basedrum", 0.8, 0.65, "basedrum", 7)
+          playGameSound("minecraft:block.wood.fall", 1.4, 0.65, "basedrum", 5)
           b.live, b.vx, b.vy = false, 0, 0
           if b.kind == "cue" then shotScratch = true else shotPotted[#shotPotted + 1] = b end
         else
@@ -351,22 +356,22 @@ local function physics()
           local minY, maxY = tableTop + edgeY, tableBottom - edgeY
           if b.x < minX then
             recordRailHit(b)
-            playGameSound("minecraft:block.wood.hit", 0.8, 0.55, "basedrum", 5)
+            playGameSound("minecraft:block.wood.hit", math.min(1.4, 0.45 + math.abs(b.vx) / 80), 0.7, "basedrum", 8)
             b.x, b.vx = minX, math.abs(b.vx) * 0.82
           end
           if b.x > maxX then
             recordRailHit(b)
-            playGameSound("minecraft:block.wood.hit", 0.8, 0.55, "basedrum", 5)
+            playGameSound("minecraft:block.wood.hit", math.min(1.4, 0.45 + math.abs(b.vx) / 80), 0.7, "basedrum", 8)
             b.x, b.vx = maxX, -math.abs(b.vx) * 0.82
           end
           if b.y < minY then
             recordRailHit(b)
-            playGameSound("minecraft:block.wood.hit", 0.8, 0.55, "basedrum", 5)
+            playGameSound("minecraft:block.wood.hit", math.min(1.4, 0.45 + math.abs(b.vy) / 80), 0.7, "basedrum", 8)
             b.y, b.vy = minY, math.abs(b.vy) * 0.82
           end
           if b.y > maxY then
             recordRailHit(b)
-            playGameSound("minecraft:block.wood.hit", 0.8, 0.55, "basedrum", 5)
+            playGameSound("minecraft:block.wood.hit", math.min(1.4, 0.45 + math.abs(b.vy) / 80), 0.7, "basedrum", 8)
             b.y, b.vy = maxY, -math.abs(b.vy) * 0.82
           end
         end
@@ -396,13 +401,9 @@ local function physics()
               end
               local closing = (a.vx-b.vx)*nx + (a.vy-b.vy)*ny
               if closing > 0 then
-                local volume = math.min(1, math.max(0.25, closing / 60))
-                if a.kind == "cue" or b.kind == "cue" then
-                  playGameSound("minecraft:block.wood.hit", math.max(0.8, volume), 0.75, "basedrum", 13)
-                else
-                  playGameSound("minecraft:block.amethyst_block.hit", volume,
-                    math.min(1.5, 0.8 + closing / 100), "hat", 18)
-                end
+                local volume = math.min(1.6, 0.4 + closing / 75)
+                local pitch = math.min(1.9, 1.25 + closing / 180)
+                playGameSound("minecraft:block.stone.hit", volume, pitch, "hat", 12)
                 if not shotFirstHit then
                   if a.kind == "cue" and b.kind ~= "cue" then shotFirstHit = b
                   elseif b.kind == "cue" and a.kind ~= "cue" then shotFirstHit = a end
@@ -829,6 +830,8 @@ while true do
       draw()
     end
     menuTimer = os.startTimer(0.25)
+  elseif ev == "peripheral" or ev == "peripheral_detach" then
+    soundSpeaker = findSpeaker()
   elseif ev == "monitor_touch" then
     if state == "menu" then
       if x >= menuButtonX and x < menuButtonX + menuButtonW and
